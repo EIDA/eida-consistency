@@ -22,7 +22,11 @@ load_dotenv()
 
 import click
 
-from eida_consistency.core.consistency import classify_consistency, is_corrupt_data
+from eida_consistency.core.consistency import (
+    classify_consistency,
+    is_corrupt_data,
+    is_unanswered,
+)
 from eida_consistency.explorer import explore_boundaries
 from eida_consistency.report.compare import compare_reports
 from eida_consistency.report.report import REPORT_DIR, delete_old_reports
@@ -202,7 +206,9 @@ def check(ctx, node, net, sta, cha, loc, start, end):
     logger.info(f"Checking Dataselect for {net}.{sta}.{loc}.{cha}...")
     ds_res = dataselect(base_url, net, sta, cha, start, end, loc)
     ds_success = ds_res["success"]
-    classification = classify_consistency(av_res.get("spans", []), ds_res, (start, end))
+    classification = classify_consistency(
+        av_res.get("spans", []), ds_res, (start, end), av_res.get("status")
+    )
 
     # Report what each service actually returned (data present?), not the legacy
     # "is the whole window covered by one span?" boolean — that read as "NO" even
@@ -220,7 +226,8 @@ def check(ctx, node, net, sta, cha, loc, start, end):
     psd_present = psd_cls["p_present"]
 
     logger.info(f"\nResults for {net}.{sta}.{loc}.{cha} ({start} -> {end}):")
-    logger.info(f"  Availability: {'data present' if avail_has_data else 'no data'} (HTTP {av_res['status']})")
+    av_text = "data present" if avail_has_data else "no answer" if is_unanswered(av_res.get("status")) else "no data"
+    logger.info(f"  Availability: {av_text} (HTTP {av_res['status']})")
     ds_text = "data present" if ds_success else "unreadable data" if is_corrupt_data(ds_res) else "no data"
     logger.info(f"  Dataselect:   {ds_text} (status {ds_res['status']})")
     logger.info(f"  PSD:          {'data present' if psd_present else 'no data'} (status {psd_res['status']})")

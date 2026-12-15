@@ -12,6 +12,18 @@ Markdown report. The file is no longer downloaded up to three more times, and on
 warning replaces ObsPy's per-record ones. `total_transient` no longer includes
 these windows.
 
+### Fixed — a service that did not answer read as "no data" — #71
+
+When availability timed out or returned a 5xx or 429, the window was compared as
+if availability had said "no data", and scored **Inconsistent** whenever
+dataselect had data. It is now skipped (`TransientAvailabilityFailure`) and left
+out of the score, also in `check`, `rerun` and `explore`. A 429 from dataselect is
+skipped in the same way, and an empty 429 or 5xx reply is no longer taken for "no
+data". Real answers (204, 400, 403, 404) count as before.
+`availability_status` now holds the HTTP code of the failure instead of 0.
+
+### Fixed — one unexpected error lost the whole report — #71
+
 An unexpected error in one window no longer aborts the run without a report: it
 is logged, counted in `summary.total_errors`, and the rest is still reported. If
 every window fails, the error is raised.

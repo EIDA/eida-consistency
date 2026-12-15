@@ -140,7 +140,7 @@ def run_consistency_check(
             match["network"], match["station"], match["channel"],
             start, end, loc_final
         )
-        classification = classify_consistency(spans, ds_result, (start, end))
+        classification = classify_consistency(spans, ds_result, (start, end), avail_status)
         psd_result = None
         psd_class = None
         if check_psd:

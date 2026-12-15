@@ -27,6 +27,7 @@ def is_transient_dataselect_failure(success: bool, status: str | None) -> bool:
         "connection",
         "http 5",        # HTTP 500, 502, 503, 504
         "http error 5",
+        "http 429",      # too many requests: ask again later, not "no data"
         "proxy",
         "ssl",
         "remote end closed",
@@ -36,6 +37,15 @@ def is_transient_dataselect_failure(success: bool, status: str | None) -> bool:
         "internal server error",
     ]
     return any(kw in normalized for kw in transient_keywords)
+
+
+def is_unanswered(http_status: int | None) -> bool:
+    """Return True when a service gave no usable answer, so nothing is known.
+
+    0 stands for "no HTTP response at all" (timeout, dropped connection). Other
+    4xx codes are real answers from the node and are not included.
+    """
+    return http_status is not None and (http_status in (0, 429) or http_status >= 500)
 
 
 def is_corrupt_data(ds_result: dict[str, Any]) -> bool:
@@ -60,12 +70,16 @@ def _first_samplerate(segments, spans):
     return None
 
 
-def classify_consistency(spans, ds_result: dict[str, Any], window) -> dict[str, Any]:
+def classify_consistency(
+    spans, ds_result: dict[str, Any], window, availability_status: int | None = None
+) -> dict[str, Any]:
     """Compare availability spans vs dataselect segments within `window`.
 
     spans:     list of availability span dicts ({"start","end","samplerate"}).
     ds_result: dict from dataselect(), incl. "success", "status", "segments".
     window:    (start_iso, end_iso) tuple of the test window.
+    availability_status: HTTP status of the availability query (0 = no response).
+               Empty `spans` from a query that failed are not "no data".
     """
     ds_success = bool(ds_result["success"])
     ds_status = ds_result.get("status")
@@ -85,6 +99,15 @@ def classify_consistency(spans, ds_result: dict[str, Any], window) -> dict[str, 
             "scoreable": False,
             "status": "Skipped",
             "reason": "CorruptData",
+            "mismatch": [],
+        }
+
+    if is_unanswered(availability_status):
+        return {
+            "consistent": None,
+            "scoreable": False,
+            "status": "Skipped",
+            "reason": "TransientAvailabilityFailure",
             "mismatch": [],
         }
 

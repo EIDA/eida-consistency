@@ -15,6 +15,8 @@ def format_result(idx, url, available, ds_result, match, classification):
         if matched_span:
             line += f" → {matched_span['start']} → {matched_span['end']}"
         log.append(line)
+    elif classification.get("reason") == "TransientAvailabilityFailure":
+        log.append("     Availability: ⚪ (no answer)")
     else:
         log.append("     Availability: ❌ (No availability in this timespan)")
 
@@ -26,7 +28,9 @@ def format_result(idx, url, available, ds_result, match, classification):
     elif classification["consistent"] is False:
         consistency_status = "❌"
     else:
-        consistency_status = f"⚪ ({classification['status']}: {ds_result['status']})"
+        # Dataselect's own status says more than "transient", unless it worked.
+        why = classification.get("reason") if ds_result["success"] else ds_result["status"]
+        consistency_status = f"⚪ ({classification['status']}: {why})"
     log.append(f"     Consistent:   {consistency_status}")
 
     for m in classification.get("mismatch", []):

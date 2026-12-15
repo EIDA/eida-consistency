@@ -182,7 +182,7 @@ def test_get_availability_spans_exception(monkeypatch):
     monkeypatch.setattr(requests, "get", bad_get)
     spans = avail.get_availability_spans("http://x/", "HL", "STA", "HHZ",
                                          "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z")
-    assert spans == []
+    assert spans is None      # no answer, which is not the same as no spans
 
 
 # -----------------

@@ -153,6 +153,13 @@ def channel_epoch_state(record: dict[str, Any]) -> str:
     return f"closed {str(end)[:10]}"
 
 
+def _availability_known(record: dict[str, Any]) -> bool | None:
+    """`available`, or None when the availability service did not answer."""
+    if record.get("consistency_reason") == "TransientAvailabilityFailure":
+        return None
+    return record.get("available")
+
+
 def _psd_table(rows: list[dict[str, Any]]) -> list[str]:
     """Channel / window / triangle table for a list of PSD records."""
     out = [
@@ -162,7 +169,7 @@ def _psd_table(rows: list[dict[str, Any]]) -> list[str]:
     for r in rows:
         chan = f"{r['network']}.{r['station']}.{r['location']}.{r['channel']}"
         window = f"{r['starttime']} → {r['endtime']}"
-        t = triad(r.get("available"), r.get("dataselect_success"), r.get("psd_present"))
+        t = triad(_availability_known(r), r.get("dataselect_success"), r.get("psd_present"))
         out.append(f"| `{chan}` | `{window}` | {t} | {channel_epoch_state(r)} |")
     return out
 
@@ -563,7 +570,8 @@ def save_report_markdown(report: dict[str, Any], report_dir: Path = REPORT_DIR) 
             [
                 "## Could not be checked",
                 "",
-                "Dataselect failed here for a reason that is probably temporary — a timeout, a dropped connection, or a 5xx.",
+                ("Availability or dataselect did not answer here, probably for a temporary reason — a timeout, a dropped "
+                "connection, too many requests (429), or a 5xx."),
                 "These windows are left out of the score. They are not data problems, but a lot of them may mean the service is struggling.",
                 "",
                 "| Channel | Window (UTC) | Avail | DS | Status |",
@@ -573,7 +581,7 @@ def save_report_markdown(report: dict[str, Any], report_dir: Path = REPORT_DIR) 
         for r in skipped_recs:
             chan = f"{r['network']}.{r['station']}.{r['location']}.{r['channel']}"
             window = f"{r['starttime']} → {r['endtime']}"
-            avail = "Y" if r["available"] else "N"
+            avail = {True: "Y", False: "N", None: "?"}[_availability_known(r)]
             ds = "Y" if r["dataselect_success"] else "N"
             status = r.get("consistency_reason") or r["dataselect_status"]
             md_lines.append(f"| `{chan}` | `{window}` | {avail} | {ds} | `{status}` |")

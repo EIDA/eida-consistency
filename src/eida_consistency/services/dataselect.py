@@ -148,7 +148,7 @@ def dataselect(
         # Attempt #2 — raw HTTP GET + obspy.read
         try:
             r = requests.get(q1, timeout=timeout, headers={"User-Agent": USER_AGENT})
-            if r.status_code == 204 or not r.content:
+            if r.status_code == 204 or (r.status_code < 400 and not r.content):
                 return {
                     "success": False,
                     "status": "NoData",

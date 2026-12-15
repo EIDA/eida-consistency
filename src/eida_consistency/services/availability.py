@@ -25,6 +25,7 @@ from typing import Any
 
 import requests
 
+from eida_consistency.core.consistency import is_unanswered
 from eida_consistency.utils.constants import USER_AGENT
 
 logger = logging.getLogger(__name__)
@@ -123,6 +124,12 @@ def _availability_request(
     return resp, url
 
 
+def _failure_status(exc: Exception) -> int:
+    """HTTP status behind a failed request, or 0 when no response arrived."""
+    response = getattr(exc, "response", None)
+    return response.status_code if response is not None else 0
+
+
 def check_availability_query(
     base_url: str,
     network: str,
@@ -146,7 +153,7 @@ def check_availability_query(
         spans = _parse_text_availability(resp.text)
     except (requests.RequestException, ValueError) as e:
         logger.error(f"Failed to parse availability TXT ({url}): {e}")
-        return {"ok": False, "matched_span": None, "spans": [], "status": 0, "url": url}
+        return {"ok": False, "matched_span": None, "spans": [], "status": _failure_status(e), "url": url}
 
     matched_span: dict[str, Any] | None = None
     ok = False
@@ -176,8 +183,11 @@ def get_availability_spans(
     starttime: str,
     endtime: str,
     location: str = "*",
-) -> list[dict[str, Any]]:
-    """Fetch all spans for a channel in one request."""
+) -> list[dict[str, Any]] | None:
+    """Fetch all spans for a channel in one request.
+
+    Returns None, not [], when the service did not answer (timeout, 5xx, 429).
+    """
     url = ""
     try:
         resp, url = _availability_request(
@@ -193,7 +203,7 @@ def get_availability_spans(
         return spans
     except (requests.RequestException, ValueError) as e:
         logger.error(f"Failed to parse availability TXT ({url}): {e}")
-        return []
+        return None if is_unanswered(_failure_status(e)) else []
 
 
 def day_has_spans(

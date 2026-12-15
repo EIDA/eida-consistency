@@ -71,8 +71,8 @@ eida-consistency explore reports/noa_20260621_140111_113496.json --index 0 --ind
 
 Re-verify the inconsistencies of a report against the live services — no
 boundary walk, no dmtri commands. Reports a verdict per row: `PERSISTS` (still
-inconsistent), `RESOLVED` (now consistent), `SKIPPED` (dataselect failed or
-sent corrupt data), plus `CONSISTENT` / `REGRESSED` when `--all` re-checks
+inconsistent), `RESOLVED` (now consistent), `SKIPPED` (a service did
+not answer or sent corrupt data), plus `CONSISTENT` / `REGRESSED` when `--all` re-checks
 previously-consistent rows.
 
 ```bash

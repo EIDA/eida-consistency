@@ -73,6 +73,9 @@ def _check_window(
         base_url, net, sta, cha, _iso(t0), _iso(t1), location=loc or "*"
     )
 
+    answered = spans is not None
+    spans = spans or []
+
     # Check if THIS specific window is covered by any availability span
     window_covered = any(
         (_parse_iso(s["start"]) <= t0 and _parse_iso(s["end"]) >= t1)
@@ -80,7 +83,9 @@ def _check_window(
     )
 
     ds = dataselect(base_url, net, sta, cha, _iso(t0), _iso(t1), loc)
-    classification = classify_consistency(spans, ds, (_iso(t0), _iso(t1)))
+    classification = classify_consistency(
+        spans, ds, (_iso(t0), _iso(t1)), None if answered else 0
+    )
     consistent = classification["consistent"]
 
     if verbose:
@@ -169,8 +174,8 @@ def explore_boundaries(
         }
 
     Only ``status == "actionable"`` fixes carry a window/direction; "fixed"
-    (already consistent again) and "transient" (no verdict: dataselect failed or sent
-    corrupt data)
+    (already consistent again) and "transient" (no verdict: a service did not answer
+    or sent corrupt data)
     rows are reported with null window so a consumer can see they were evaluated
     but need no action. The ``--json`` CLI flag dumps this dict to stdout.
     """
@@ -228,10 +233,10 @@ def explore_boundaries(
             })
             continue
         if current_status is None:
-            logger.info("  NO VERDICT: Dataselect failed or sent corrupt data. Skipping exploration.")
+            logger.info("  NO VERDICT: a service did not answer or sent corrupt data. Skipping exploration.")
             summary.append({
                 "label": label,
-                "window": f"{slice_start.date()} (Dataselect failed or corrupt data)",
+                "window": f"{slice_start.date()} (No answer or corrupt data)",
                 "action": "Skipped",
                 "cmd": "-",
             })
