@@ -20,7 +20,7 @@ from .report.report import (
     save_report_markdown,
 )
 from .services.availability import day_has_spans
-from .services.dataselect import dataselect
+from .services.dataselect import dataselect, quiet_mseed_warnings
 from .services.psd import psd_coverage
 from .services.station import fetch_candidates
 from .utils.nodes import load_node_url
@@ -59,6 +59,19 @@ def run_consistency_check(
     Optional[Path]
         The path to the saved JSON report, or None if nothing was generated
         (e.g., no candidates).
+
+    Raises
+    ------
+    ValueError
+        Unknown node or invalid argument.
+    NodeUnreachableError
+        The node's station service did not answer, so nothing could be checked.
+    Exception
+        Whatever broke, when every single window failed unexpectedly.
+
+    Problems with a single window never raise: timeouts and corrupt data are
+    reported as skipped windows, and an unexpected error is logged and counted
+    in ``summary.total_errors`` while the other windows are still reported.
     """
     start_time = time.time()  # ⬅️ measure runtime start
 
@@ -222,10 +235,25 @@ def run_consistency_check(
             args_list.append((idx, (url, available, start, end, loc_exact, matched_span, spans, avail_status, epoch_end), match))
 
     pool_size = max(1, min(max_workers, len(args_list)))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=pool_size) as executor:
-        futures = [executor.submit(worker, a) for a in args_list]
+    total_errors = 0
+    with (
+        quiet_mseed_warnings(),
+        concurrent.futures.ThreadPoolExecutor(max_workers=pool_size) as executor,
+    ):
+        futures = {executor.submit(worker, a): a for a in args_list}
         for fut in concurrent.futures.as_completed(futures):
-            log, record = fut.result()
+            try:
+                log, record = fut.result()
+            except Exception:
+                total_errors += 1
+                _idx, (_url, _av, start, end, *_), match = futures[fut]
+                logger.exception(
+                    f"Unexpected error, window not checked: {match['network']}.{match['station']}"
+                    f".{match.get('location', '')}.{match['channel']} {start} -> {end}"
+                )
+                if total_errors == len(futures):
+                    raise  # nothing was checked: an empty report would look clean
+                continue
             logger.info(log + "\n")
             all_logs.append(log)
             all_records.append(record)
@@ -245,6 +273,7 @@ def run_consistency_check(
         records=all_records,
     )
     report["summary"].update(stats)  # merge candidate stats into summary
+    report["summary"]["total_errors"] = total_errors
     report["summary"]["test_duration_sec"] = test_duration  # ⬅️ add runtime here
 
     json_path = save_report_json(report, report_dir=report_dir)

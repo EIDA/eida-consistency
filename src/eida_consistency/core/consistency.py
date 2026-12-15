@@ -38,6 +38,15 @@ def is_transient_dataselect_failure(success: bool, status: str | None) -> bool:
     return any(kw in normalized for kw in transient_keywords)
 
 
+def is_corrupt_data(ds_result: dict[str, Any]) -> bool:
+    """Return True when Dataselect sent data that could not be decoded.
+
+    There is data, so this is not "no data"; its extent is unknown, so it cannot
+    be compared with anything either.
+    """
+    return ds_result.get("status") in ("CorruptData", "ParseError")
+
+
 def _first_samplerate(segments, spans):
     """Pick a sample rate for tolerance: dataselect first, then availability."""
     for seg in segments or []:
@@ -67,6 +76,15 @@ def classify_consistency(spans, ds_result: dict[str, Any], window) -> dict[str, 
             "scoreable": False,
             "status": "Skipped",
             "reason": "TransientDataselectFailure",
+            "mismatch": [],
+        }
+
+    if is_corrupt_data(ds_result):
+        return {
+            "consistent": None,
+            "scoreable": False,
+            "status": "Skipped",
+            "reason": "CorruptData",
             "mismatch": [],
         }
 
@@ -122,7 +140,7 @@ def classify_psd(ds_result: dict[str, Any], psd_result: dict[str, Any], window,
         psd_result.get("success", False), psd_result.get("status"))
     ds_transient = is_transient_dataselect_failure(
         ds_result.get("success", False), ds_result.get("status"))
-    if psd_transient or ds_transient:
+    if psd_transient or ds_transient or is_corrupt_data(ds_result):
         return {**base, "status": "Skipped", "scoreable": False, "consistent": None}
 
     if not psd_result.get("success"):

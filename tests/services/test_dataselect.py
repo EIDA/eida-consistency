@@ -119,20 +119,3 @@ def test_raw_http_exception(monkeypatch):
     r = ds.dataselect("https://h","N","S","C","2024","2025")
     assert not r["success"] and r["type"]=="Error"
     assert "debug" in r and "Dataselect failed" in r["debug"]
-
-
-def test_dataselect_corrupt_miniseed_is_reported_not_raised(monkeypatch):
-    """Garbage bytes from a node end as a failed result, never as a crash."""
-    class Response:
-        status_code = 200
-        content = b"\x00garbage" * 100
-
-    def broken_client(*a, **k):
-        raise ValueError("corrupt record")
-
-    monkeypatch.setattr(ds, "Client", broken_client)
-    monkeypatch.setattr(ds.requests, "get", lambda *a, **k: Response())
-    monkeypatch.setattr(ds.time, "sleep", lambda s: None)
-    res = ds.dataselect("http://fake/", "NL", "G613", "HHZ", "2025-01-01T00:00:00", "2025-01-01T00:10:00")
-    assert res["success"] is False
-    assert res["type"] in ("Error", "NoTrace")

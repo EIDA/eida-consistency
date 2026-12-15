@@ -22,11 +22,12 @@ load_dotenv()
 
 import click
 
-from eida_consistency.core.consistency import classify_consistency
+from eida_consistency.core.consistency import classify_consistency, is_corrupt_data
 from eida_consistency.explorer import explore_boundaries
 from eida_consistency.report.compare import compare_reports
 from eida_consistency.report.report import REPORT_DIR, delete_old_reports
 from eida_consistency.runner import run_consistency_check
+from eida_consistency.services.dataselect import quiet_mseed_warnings
 from eida_consistency.services.station import NodeUnreachableError
 from eida_consistency.utils import nodes
 
@@ -70,6 +71,7 @@ def _setup_logging(level: str) -> None:
 def cli(ctx, log_level, report_dir):
     """EIDA consistency checker."""
     _setup_logging(log_level)
+    ctx.with_resource(quiet_mseed_warnings())
     ctx.obj = {"log_level": log_level, "report_dir": Path(report_dir)}
     if ctx.invoked_subcommand is None and not ctx.resilient_parsing:
         click.echo(ctx.get_help())
@@ -219,7 +221,8 @@ def check(ctx, node, net, sta, cha, loc, start, end):
 
     logger.info(f"\nResults for {net}.{sta}.{loc}.{cha} ({start} -> {end}):")
     logger.info(f"  Availability: {'data present' if avail_has_data else 'no data'} (HTTP {av_res['status']})")
-    logger.info(f"  Dataselect:   {'data present' if ds_success else 'no data'} (status {ds_res['status']})")
+    ds_text = "data present" if ds_success else "unreadable data" if is_corrupt_data(ds_res) else "no data"
+    logger.info(f"  Dataselect:   {ds_text} (status {ds_res['status']})")
     logger.info(f"  PSD:          {'data present' if psd_present else 'no data'} (status {psd_res['status']})")
 
     if classification["consistent"] is True:
@@ -233,7 +236,7 @@ def check(ctx, node, net, sta, cha, loc, start, end):
     if psd_res["status"] == "Unsupported":
         logger.info("  Summary (Data vs PSD):   UNSUPPORTED (node has no PSD coverage service)")
     elif psd_cls["status"] == "Skipped":
-        logger.info("  Summary (Data vs PSD):   SKIPPED (transient PSD failure)")
+        logger.info("  Summary (Data vs PSD):   SKIPPED (PSD query failed or data unreadable)")
     elif psd_cls["consistent"] is False:
         if psd_cls["psd_required"]:
             logger.info("  Summary (Data vs PSD):   VIOLATION (data on/after 2024-01-01 but no PSD)")

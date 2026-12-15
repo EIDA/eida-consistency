@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+### Fixed — corrupt miniSEED read as "no data" — #71
+
+A file that arrives but cannot be decoded was treated as no data, so a window
+with corrupt data and no availability was scored **Consistent**. It now has its
+own status, `CorruptData`: left out of the score, counted in
+`summary.total_corrupt`, and listed with its URL under "Corrupt data" in the
+Markdown report. The file is no longer downloaded up to three more times, and one
+warning replaces ObsPy's per-record ones. `total_transient` no longer includes
+these windows.
+
+An unexpected error in one window no longer aborts the run without a report: it
+is logged, counted in `summary.total_errors`, and the rest is still reported. If
+every window fails, the error is raised.
+
+### Changed — logging and lint — #72
+
+Modules log through `logging.getLogger(__name__)` and importing the package no
+longer configures logging, so callers can set the level with
+`logging.getLogger("eida_consistency").setLevel(...)`. ruff is pinned and runs in CI.
+
 ### Added — user-defined nodes — #64
 
 A node missing from EIDA routing (e.g. AFAD, which is also unknown to ObsPy's

@@ -538,7 +538,7 @@ def test_psd_section_shows_scores_and_network_note():
     body = "\n".join(build_psd_section(recs))
     assert "**PSD compliance (≥2024):** `1/2`" in body
     assert "**PSD coverage (all dates):** `1/2`" in body
-    assert "1 skipped (PSD query failed)" in body
+    assert "1 skipped (PSD query failed or data unreadable)" in body
     assert "1 with no PSD service" in body
 
 

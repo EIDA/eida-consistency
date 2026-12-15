@@ -205,7 +205,7 @@ def build_psd_section(records: list[dict[str, Any]]) -> list[str]:
     ]
     if n_skipped or n_unsupported:
         _score_lines.append(
-            f"- Not counted above: {n_skipped} skipped (PSD query failed), "
+            f"- Not counted above: {n_skipped} skipped (PSD query failed or data unreadable), "
             f"{n_unsupported} with no PSD service."
         )
 
@@ -424,6 +424,7 @@ def create_report_object(
     scoreable_records = [r for r in records if r.get("scoreable", True)]
     total_evaluated = len(scoreable_records)
     total_skipped = total_checked - total_evaluated
+    total_corrupt = sum(1 for r in records if r.get("consistency_reason") == "CorruptData")
     total_consistent = sum(1 for r in scoreable_records if r["consistent"] is True)
     total_inconsistent = sum(1 for r in scoreable_records if r["consistent"] is False)
     score = (total_consistent / total_evaluated * 100.0) if total_evaluated > 0 else 0.0
@@ -461,7 +462,8 @@ def create_report_object(
             "total_skipped": total_skipped,
             "total_consistent": total_consistent,
             "total_inconsistent": total_inconsistent,
-            "total_transient": total_skipped,
+            "total_transient": total_skipped - total_corrupt,
+            "total_corrupt": total_corrupt,
             "score": round(score, 2),
             "availability_yes_dataselect_no": avail_yes_ds_no,
             "availability_no_dataselect_yes": avail_no_ds_yes,
@@ -515,7 +517,9 @@ def save_report_markdown(report: dict[str, Any], report_dir: Path = REPORT_DIR) 
     results = report["results"]
     type_counts = Counter(r.get("dataselect_type", "?") for r in results if r.get("dataselect_type"))
     inconsistent_recs = [r for r in results if r.get("consistent") is False]
-    skipped_recs = [r for r in results if not r.get("scoreable", True)]
+    unscored_recs = [r for r in results if not r.get("scoreable", True)]
+    corrupt_recs = [r for r in unscored_recs if r.get("consistency_reason") == "CorruptData"]
+    skipped_recs = [r for r in unscored_recs if r not in corrupt_recs]
 
     md_lines = [f"# EIDA Consistency Report: `{summary['node']}`", ""]
 
@@ -523,17 +527,36 @@ def save_report_markdown(report: dict[str, Any], report_dir: Path = REPORT_DIR) 
         md_lines.extend(["## Problems found", ""])
         md_lines.extend(build_inconsistencies_table(inconsistent_recs))
         md_lines.append("")
-    elif skipped_recs:
+    elif unscored_recs:
         md_lines.extend(
             [
                 "## No Scored Inconsistencies",
                 "",
-                "No scored inconsistencies were detected in this run, but some transient Dataselect failures were skipped.",
+                "No scored inconsistencies were detected in this run, but some windows could not be scored (see below).",
                 "",
             ]
         )
     else:
         md_lines.extend(["## Status: All Consistent", "", "No inconsistencies were detected in this run.", ""])
+
+    if corrupt_recs:
+        md_lines.extend(
+            [
+                "## Corrupt data",
+                "",
+                "Dataselect sent a file for these windows, but it cannot be read as miniSEED.",
+                "They are left out of the score, because there is nothing to compare. The files in the archive need checking.",
+                "",
+                "| Channel | Window (UTC) | Dataselect request |",
+                "| :--- | :--- | :--- |",
+            ]
+        )
+        for r in corrupt_recs:
+            chan = f"{r['network']}.{r['station']}.{r['location']}.{r['channel']}"
+            md_lines.append(
+                f"| `{chan}` | `{r['starttime']} → {r['endtime']}` | `{r.get('dataselect_url') or '?'}` |"
+            )
+        md_lines.append("")
 
     if skipped_recs:
         md_lines.extend(
@@ -582,6 +605,8 @@ def save_report_markdown(report: dict[str, Any], report_dir: Path = REPORT_DIR) 
             "### Totals",
             f"- Data Inconsistencies: `{summary['total_inconsistent']}`",
             f"- Service/Network Errors: `{summary.get('total_transient', 0)}`",
+            f"- Corrupt data: `{summary.get('total_corrupt', 0)}`",
+            f"- Unexpected errors (window not checked): `{summary.get('total_errors', 0)}`",
             "",
             "### What kind of problem",
             f"- Availability says YES, Dataselect says NO: `{summary['availability_yes_dataselect_no']}`",

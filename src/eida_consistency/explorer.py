@@ -169,7 +169,8 @@ def explore_boundaries(
         }
 
     Only ``status == "actionable"`` fixes carry a window/direction; "fixed"
-    (already consistent again) and "transient" (dataselect failed transiently)
+    (already consistent again) and "transient" (no verdict: dataselect failed or sent
+    corrupt data)
     rows are reported with null window so a consumer can see they were evaluated
     but need no action. The ``--json`` CLI flag dumps this dict to stdout.
     """
@@ -227,10 +228,10 @@ def explore_boundaries(
             })
             continue
         if current_status is None:
-            logger.info("  TRANSIENT: Current Dataselect retrieval failed transiently. Skipping exploration.")
+            logger.info("  NO VERDICT: Dataselect failed or sent corrupt data. Skipping exploration.")
             summary.append({
                 "label": label,
-                "window": f"{slice_start.date()} (Transient retrieval failure)",
+                "window": f"{slice_start.date()} (Dataselect failed or corrupt data)",
                 "action": "Skipped",
                 "cmd": "-",
             })

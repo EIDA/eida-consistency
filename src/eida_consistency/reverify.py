@@ -21,12 +21,12 @@ logger = logging.getLogger(__name__)
 
 # Verdicts, keyed by (prior consistent state, current consistent state).
 # Prior is the row's ``consistent`` value in the report; current is the live
-# re-check. ``None`` current means a transient dataselect failure.
+# re-check. ``None`` current means dataselect failed or sent corrupt data.
 RESOLVED = "RESOLVED"      # was inconsistent, now consistent
 PERSISTS = "PERSISTS"      # was inconsistent, still inconsistent
 CONSISTENT = "CONSISTENT"  # was consistent, still consistent (only via --all/-i)
 REGRESSED = "REGRESSED"    # was consistent, now inconsistent (only via --all/-i)
-SKIPPED = "SKIPPED"        # dataselect failed transiently; no verdict possible
+SKIPPED = "SKIPPED"        # dataselect failed or sent corrupt data; no verdict possible
 
 
 def is_psd_finding(row: dict) -> bool:
