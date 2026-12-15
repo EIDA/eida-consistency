@@ -13,6 +13,8 @@ from eida_consistency.core.consistency import classify_consistency
 from eida_consistency.services.dataselect import dataselect
 from eida_consistency.utils.constants import USER_AGENT
 
+logger = logging.getLogger(__name__)
+
 
 def _normalize_location(loc: str | None) -> str:
     """Ensure location is valid for FDSN queries."""
@@ -23,7 +25,7 @@ def _normalize_location(loc: str | None) -> str:
 
 def _parse_iso(s: str) -> datetime:
     """Parse ISO string into UTC-aware datetime."""
-    dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(str(s))
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
@@ -86,14 +88,14 @@ def check_day_availability(
         f"&start={t0.isoformat()}&end={t1.isoformat()}&format=text&merge=quality,overlap"
     )
     if verbose:
-        logging.info(f"  Availability URL: {avail_url}")
+        logger.info(f"  Availability URL: {avail_url}")
 
     try:
         resp = requests.get(avail_url, timeout=20, headers={"User-Agent": USER_AGENT})
         resp.raise_for_status()
         spans = _parse_text_availability(resp.text)
-    except Exception as exc:
-        logging.error(f"[DayAvailability] Request failed: {exc}")
+    except (requests.RequestException, ValueError) as exc:
+        logger.error(f"[DayAvailability] Request failed: {exc}")
         return {"ok": False, "consistent": False, "availability_url": avail_url, "dataselect_url": None}
 
     if not spans:
@@ -110,8 +112,8 @@ def check_day_availability(
     classification = classify_consistency(covered, ds_result)
 
     if verbose and ds_url:
-        logging.info(f"  Dataselect URL:   {ds_url}")
-        logging.info(
+        logger.info(f"  Dataselect URL:   {ds_url}")
+        logger.info(
             f"  Result → availability covered={covered}, "
             f"dataselect success={ds_result['success']}, "
             f"consistent={classification['consistent']}"

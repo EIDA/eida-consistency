@@ -34,7 +34,7 @@ def get_s3_client():
             aws_secret_access_key=secret,
             verify=False,  # staging uses a self-signed certificate
         )
-    except Exception as e:
+    except (BotoCoreError, ClientError, ValueError) as e:
         logger.error("Failed to create S3 client: %s", e)
         return None
 

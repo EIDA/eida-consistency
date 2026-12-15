@@ -27,9 +27,11 @@ import requests
 
 from eida_consistency.utils.constants import USER_AGENT
 
+logger = logging.getLogger(__name__)
+
 
 def _parse_iso(s: str) -> datetime:
-    dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(s)
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
     return dt
@@ -44,12 +46,12 @@ def _parse_text_availability(text: str) -> list[dict[str, Any]]:
 
     # Detect schema from first valid line
     schema_len = len(lines[0].split())
-    logging.debug(f"[availability] Detected schema with {schema_len} fields")
+    logger.debug(f"[availability] Detected schema with {schema_len} fields")
 
     for line in lines:
         parts = line.split()
         if len(parts) != schema_len:
-            logging.debug(f"[availability] Skipping inconsistent line: {line}")
+            logger.debug(f"[availability] Skipping inconsistent line: {line}")
             continue
 
         try:
@@ -84,8 +86,8 @@ def _parse_text_availability(text: str) -> list[dict[str, Any]]:
                 "start": start,
                 "end": end,
             })
-        except Exception as e:
-            logging.debug(f"[availability] Failed to parse line: {line} ({e})")
+        except (ValueError, IndexError) as e:
+            logger.debug(f"[availability] Failed to parse line: {line} ({e})")
             continue
 
     return spans
@@ -115,7 +117,7 @@ def _availability_request(
     url = base + "&includerestricted=FALSE"
     resp = requests.get(url, timeout=300, headers={"User-Agent": USER_AGENT})
     if resp.status_code == 400:
-        logging.debug("[availability] includerestricted rejected (HTTP 400); retrying without it")
+        logger.debug("[availability] includerestricted rejected (HTTP 400); retrying without it")
         url = base
         resp = requests.get(url, timeout=300, headers={"User-Agent": USER_AGENT})
     return resp, url
@@ -136,14 +138,14 @@ def check_availability_query(
         resp, url = _availability_request(
             base_url, network, station, channel, starttime, endtime, location
         )
-        logging.debug(f"Availability (query) URL: {url}")
+        logger.debug(f"Availability (query) URL: {url}")
         if resp.status_code == 204:
             return {"ok": False, "matched_span": None, "spans": [], "status": 204, "url": url}
 
         resp.raise_for_status()
         spans = _parse_text_availability(resp.text)
-    except Exception as e:
-        logging.error(f"Failed to parse availability TXT ({url}): {e}")
+    except (requests.RequestException, ValueError) as e:
+        logger.error(f"Failed to parse availability TXT ({url}): {e}")
         return {"ok": False, "matched_span": None, "spans": [], "status": 0, "url": url}
 
     matched_span: dict[str, Any] | None = None
@@ -154,13 +156,14 @@ def check_availability_query(
         for s in spans:
             try:
                 s_start, s_end = _parse_iso(s["start"]), _parse_iso(s["end"])
-            except Exception:
+            except (KeyError, ValueError) as e:
+                logger.debug(f"[availability] Skipping malformed span {s}: {e}")
                 continue
             if s_start <= e_start and s_end >= e_end:
                 ok, matched_span = True, s
                 break
-    except Exception as e:
-        logging.warning(f"Failed to check coverage: {e}")
+    except ValueError as e:
+        logger.warning(f"Failed to check coverage: {e}")
 
     return {"ok": ok, "matched_span": matched_span, "spans": spans, "status": resp.status_code, "url": url}
 
@@ -180,16 +183,16 @@ def get_availability_spans(
         resp, url = _availability_request(
             base_url, network, station, channel, starttime, endtime, location
         )
-        logging.debug(f"Availability (spans) URL: {url}")
+        logger.debug(f"Availability (spans) URL: {url}")
         if resp.status_code == 204:
             return []
 
         resp.raise_for_status()
         spans = _parse_text_availability(resp.text)
-        logging.debug(f"Fetched {len(spans)} spans for {network}.{station}.{channel}")
+        logger.debug(f"Fetched {len(spans)} spans for {network}.{station}.{channel}")
         return spans
-    except Exception as e:
-        logging.error(f"Failed to parse availability TXT ({url}): {e}")
+    except (requests.RequestException, ValueError) as e:
+        logger.error(f"Failed to parse availability TXT ({url}): {e}")
         return []
 
 
@@ -217,12 +220,12 @@ def day_has_spans(
         if resp.status_code == 204:
             return {"ok": True, "has_spans": False, "url": url}
         if resp.status_code >= 400:
-            logging.warning(f"[availability] day probe HTTP {resp.status_code} ({url})")
+            logger.warning(f"[availability] day probe HTTP {resp.status_code} ({url})")
             return {"ok": False, "has_spans": False, "url": url}
         resp.raise_for_status()
         return {"ok": True, "has_spans": bool(_parse_text_availability(resp.text)), "url": url}
-    except Exception as e:
-        logging.warning(f"[availability] day probe failed ({url}): {e}")
+    except (requests.RequestException, ValueError) as e:
+        logger.warning(f"[availability] day probe failed ({url}): {e}")
         return {"ok": False, "has_spans": False, "url": url}
 
 

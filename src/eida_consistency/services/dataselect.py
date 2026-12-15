@@ -7,6 +7,7 @@ Robust waveform fetch:
 
 from __future__ import annotations
 
+import logging
 import time
 import traceback
 from io import BytesIO
@@ -17,6 +18,8 @@ from obspy import UTCDateTime, read
 from obspy.clients.fdsn import Client
 
 from eida_consistency.utils.constants import USER_AGENT
+
+logger = logging.getLogger(__name__)
 
 
 def _segments_from_stream(st) -> list:
@@ -31,7 +34,8 @@ def _segments_from_stream(st) -> list:
             end_iso = end.isoformat() if hasattr(end, "isoformat") else str(end)
             sr = float(getattr(stats, "sampling_rate", 0.0) or 0.0)
             segs.append((start_iso, end_iso, sr))
-        except Exception:
+        except (AttributeError, TypeError, ValueError) as e:
+            logger.debug(f"[dataselect] Skipping unreadable trace: {e}")
             continue
     return segs
 
@@ -115,10 +119,11 @@ def dataselect(
                 res["stream"] = st
             return res
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - ObsPy raises almost anything on corrupt miniSEED
             last_error = traceback.format_exc()
             last_status = type(e).__name__
             # Fall through to raw HTTP attempt below
+            logger.debug(f"[dataselect] ObsPy client failed ({last_status}: {e}); trying raw HTTP: {q1}")
 
         # Attempt #2 — raw HTTP GET + obspy.read
         try:
@@ -175,8 +180,9 @@ def dataselect(
                 wait = attempt * 2  # Linear backoff: 2s, 4s
                 time.sleep(wait)
                 continue
-        except Exception as e2:
+        except Exception as e2:  # noqa: BLE001 - same: a bad file must not abort the run
             last_status = type(e2).__name__
+            logger.debug(f"[dataselect] Raw HTTP fallback failed ({last_status}: {e2}): {q1}")
             last_error = traceback.format_exc()
             # If it's a parsing error or something non-network, don't retry?
             # Actually, sometimes network glitches lead to truncated content and ParseError.

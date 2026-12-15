@@ -378,10 +378,10 @@ from eida_consistency.report.report import create_report_object
 
 
 def _rec(**kw):
-    base = dict(index=1, network="HL", station="A", channel="HNZ", location="",
-                available=True, dataselect_success=True, dataselect_type="SingleTrace",
-                consistent=True, scoreable=True, starttime="2024-06-02T12:00:00",
-                endtime="2024-06-02T12:10:00")
+    base = {"index": 1, "network": "HL", "station": "A", "channel": "HNZ", "location": "",
+                "available": True, "dataselect_success": True, "dataselect_type": "SingleTrace",
+                "consistent": True, "scoreable": True, "starttime": "2024-06-02T12:00:00",
+                "endtime": "2024-06-02T12:10:00"}
     base.update(kw)
     return base
 
@@ -446,8 +446,8 @@ from eida_consistency.report.report import psd_scores
 
 def _pr(**kw):
     """A minimal record for PSD scoring."""
-    base = dict(dataselect_success=True, psd_status="Consistent",
-                psd_present=True, psd_required=True)
+    base = {"dataselect_success": True, "psd_status": "Consistent",
+                "psd_present": True, "psd_required": True}
     base.update(kw)
     return base
 
@@ -497,10 +497,10 @@ def test_psd_scores_rounds_to_two_dp():
 
 
 def _rec_score(**kw):
-    base = dict(index=1, network="HL", station="A", channel="HNZ", location="",
-                available=True, dataselect_success=True, dataselect_type="SingleTrace",
-                consistent=True, scoreable=True, starttime="2024-06-02T12:00:00",
-                endtime="2024-06-02T12:10:00")
+    base = {"index": 1, "network": "HL", "station": "A", "channel": "HNZ", "location": "",
+                "available": True, "dataselect_success": True, "dataselect_type": "SingleTrace",
+                "consistent": True, "scoreable": True, "starttime": "2024-06-02T12:00:00",
+                "endtime": "2024-06-02T12:10:00"}
     base.update(kw)
     return base
 
@@ -563,9 +563,9 @@ def test_markdown_starts_with_the_report_heading(tmp_path):
 # --- orphan PSD: PSD for a day with no data at all ---
 
 def _orphan(**kw):
-    base = dict(station="O", dataselect_success=False, psd_present=True,
-                psd_required=True, psd_status="Orphan", psd_consistent=None,
-                psd_url="http://psd", psd_day_url="http://day")
+    base = {"station": "O", "dataselect_success": False, "psd_present": True,
+                "psd_required": True, "psd_status": "Orphan", "psd_consistent": None,
+                "psd_url": "http://psd", "psd_day_url": "http://day"}
     base.update(kw)
     return _rec(**base)
 

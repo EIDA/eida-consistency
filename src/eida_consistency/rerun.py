@@ -19,6 +19,8 @@ from eida_consistency.reverify import (
 )
 from eida_consistency.utils.nodes import load_node_url
 
+logger = logging.getLogger(__name__)
+
 SCHEMA_VERSION = "1.1"   # 1.1 adds the optional per-row psd_verdict
 
 
@@ -48,7 +50,7 @@ def rerun_report(
     targets = select_targets(report, indices, include_consistent=all_rows)
 
     if not targets:
-        logging.info("No rows to re-run (all consistent, or no matching index).")
+        logger.info("No rows to re-run (all consistent, or no matching index).")
         return {
             "schema_version": SCHEMA_VERSION,
             "node": node,
@@ -58,7 +60,7 @@ def rerun_report(
 
     base_url = load_node_url(node)
     total = len(targets)
-    logging.info(f"Re-running {total} finding(s) from {Path(report_path).name} (node {node})")
+    logger.info(f"Re-running {total} finding(s) from {Path(report_path).name} (node {node})")
 
     results: list[dict] = []
     for n, row in enumerate(targets, start=1):
@@ -73,7 +75,7 @@ def rerun_report(
             shown.append(f"A/D {verdict}")
         if psd_verdict is not None and (is_psd_finding(row) or row.get("consistent") is False) or psd_verdict is not None and not shown:
             shown.append(f"PSD {psd_verdict}")
-        logging.info(f"[{n}/{total}] {_label(row):<16} {_window(row)} ... {'  '.join(shown)}")
+        logger.info(f"[{n}/{total}] {_label(row):<16} {_window(row)} ... {'  '.join(shown)}")
         entry = {
             "index": row["index"],
             "label": _label(row),

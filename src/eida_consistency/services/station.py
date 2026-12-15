@@ -18,6 +18,8 @@ import requests
 
 from eida_consistency.utils.constants import USER_AGENT
 
+logger = logging.getLogger(__name__)
+
 
 class NodeUnreachableError(RuntimeError):
     """The node's station service could not be queried at all (network or HTTP error)."""
@@ -36,10 +38,10 @@ def _fetch_text(url: str, timeout: int = 60, strict: bool = False) -> list[str]:
         resp.raise_for_status()
         lines = resp.text.strip().splitlines()
         return [line for line in lines if line and not line.startswith("#")]
-    except Exception as e:
+    except (requests.RequestException, ValueError) as e:
         if strict:
             raise NodeUnreachableError(f"Station service query failed: {url}\n  {e}") from e
-        logging.debug(f"[station] Fetch text failed {url}: {e}")
+        logger.debug(f"[station] Fetch text failed {url}: {e}")
         return []
 
 
@@ -69,7 +71,7 @@ def fetch_candidates(base_url: str, max_candidates: int = 30, percentage: float 
     net_lines = _fetch_text(url, strict=True)
     networks = [line.split("|", 1)[0] for line in net_lines if "|" in line]
     if not networks:
-        logging.warning("No networks found.")
+        logger.warning("No networks found.")
         return []
 
     # --- Step 2: Fetch stations per network (parallel) ---
@@ -90,7 +92,7 @@ def fetch_candidates(base_url: str, max_candidates: int = 30, percentage: float 
                     sta_pairs.append((net, sta))
 
     if not sta_pairs:
-        logging.warning("No stations found.")
+        logger.warning("No stations found.")
         return []
 
     # --- Step 3: Pick random stations ---
@@ -99,7 +101,7 @@ def fetch_candidates(base_url: str, max_candidates: int = 30, percentage: float 
     if percentage is not None:
         count = int(len(sta_pairs) * percentage)
         count = max(1, count)  # minimum 1 if percentage > 0
-        logging.info(f"Percentage {percentage:.1%}: Selected {count} stations out of {len(sta_pairs)} total.")
+        logger.info(f"Percentage {percentage:.1%}: Selected {count} stations out of {len(sta_pairs)} total.")
         selected_sta = sta_pairs[:count]
     else:
         selected_sta = sta_pairs[: max_candidates]
@@ -141,6 +143,6 @@ def fetch_candidates(base_url: str, max_candidates: int = 30, percentage: float 
                 candidates.append(entry)
 
     if not candidates:
-        logging.warning("No channel candidates found.")
+        logger.warning("No channel candidates found.")
 
     return candidates

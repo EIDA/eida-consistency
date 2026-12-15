@@ -22,7 +22,7 @@ def test_fetch_text_success(monkeypatch):
     assert lines == ["NET1|STA1", "NET2|STA2"]
 
 def test_fetch_text_exception(monkeypatch):
-    monkeypatch.setattr(requests, "get", lambda *a, **k: (_ for _ in ()).throw(Exception("boom")))
+    monkeypatch.setattr(requests, "get", lambda *a, **k: (_ for _ in ()).throw(requests.ConnectionError("boom")))
     assert station._fetch_text("http://fake/") == []
 
 

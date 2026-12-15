@@ -39,8 +39,8 @@ def upload_report(report_path: str) -> str | None:
         # Return the object key (not a public URL, since bucket is private)
         return obj_key
 
-    except Exception as e:
-        logger.error("Upload failed: %s", e, exc_info=True)
+    except Exception:
+        logger.exception("Upload failed")
         return None
 
 

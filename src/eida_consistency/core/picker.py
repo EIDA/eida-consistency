@@ -31,32 +31,32 @@ def pick_random_candidate(candidates: list) -> dict | None:
         ``None`` when no suitable candidate is found.
 
     """
-    logging.getLogger(__name__).info("Picking random candidate...")
+    logger.info("Picking random candidate...")
     random.shuffle(candidates)
 
     for candidate in candidates:
         try:
-            logging.debug(f"Evaluating candidate: {candidate}")
+            logger.debug(f"Evaluating candidate: {candidate}")
             start = datetime.fromisoformat(candidate["starttime"].replace("Z", ""))
             end_str = candidate.get("endtime")
             end = datetime.fromisoformat(end_str.replace("Z", "")) if end_str else start + timedelta(minutes=10)
             duration = (end - start).total_seconds()
 
-            logging.debug(f"Duration: {duration} seconds")
+            logger.debug(f"Duration: {duration} seconds")
 
             if duration < 120:
-                logging.debug("Duration too short, skipping.")
+                logger.debug("Duration too short, skipping.")
                 continue
 
-            logging.info("✅ Valid candidate found.")
+            logger.info("✅ Valid candidate found.")
             return {
                 **candidate,
                 "starttime": start.isoformat(),
                 "endtime": end.isoformat()
             }
-        except Exception as e:
-            logging.debug(f"Skipping candidate due to error: {e}")
+        except (KeyError, ValueError, TypeError, AttributeError) as e:
+            logger.debug(f"Skipping candidate due to error: {e}")
             continue
 
-    logging.warning("No valid candidate found.")
+    logger.warning("No valid candidate found.")
     return None

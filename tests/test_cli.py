@@ -2,6 +2,7 @@ import json
 import logging
 from pathlib import Path
 
+import click
 import pytest
 from click.testing import CliRunner
 
@@ -87,12 +88,12 @@ def test_normalize_log_level_valid():
     assert cli.normalize_log_level("DEBUG") == logging.DEBUG
 
 def test_normalize_log_level_invalid():
-    with pytest.raises(Exception):
+    with pytest.raises(click.BadParameter):
         cli.normalize_log_level("notalevel")
 
 def test_setup_logging_runs(caplog):
     cli._setup_logging("DEBUG")
-    logging.debug("hello debug")
+    cli.logger.debug("hello debug")
     assert True  # just ensure no crash
 
 
@@ -356,7 +357,7 @@ def test_reload_nodes_success(monkeypatch, caplog):
     assert "Reloaded" in caplog.text
 
 def test_reload_nodes_failure(monkeypatch):
-    def fail(): raise Exception("boom")
+    def fail(): raise RuntimeError("boom")
     monkeypatch.setattr(cli.nodes, "refresh_cache_from_routing", fail)
     runner = CliRunner()
     result = runner.invoke(cli.reload_nodes)

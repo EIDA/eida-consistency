@@ -102,7 +102,7 @@ def test_check_candidate_success(monkeypatch):
     results, stats = checker.check_candidate("http://fake/", c, epochs=1, duration=600)
 
     assert len(results) == 1
-    url, available, s, e, loc, span, spans, status, epoch_end = results[0]
+    url, available, _s, _e, loc, span, spans, status, _epoch_end = results[0]
     assert url.startswith("http://fake/availability/1/query?")
     assert available is True
     assert status == 200
@@ -130,7 +130,7 @@ def test_check_candidate_not_available(monkeypatch):
     results, stats = checker.check_candidate("http://fake/", c, epochs=1, duration=600)
     
     assert len(results) == 1
-    url, available, s, e, loc, span, spans, status, epoch_end = results[0]
+    _url, available, _s, _e, _loc, span, _spans, status, _epoch_end = results[0]
     assert available is False
     assert status == 200
     assert span is None
@@ -172,7 +172,7 @@ def test_check_candidate_reports_a_closed_epochs_own_end(monkeypatch):
     _stub_availability(monkeypatch)
     c = make_candidate()                      # endtime 2023-01-01T12:00:00
     results, _ = checker.check_candidate("http://fake/", c, epochs=1, duration=600)
-    _url, _av, s, e, _loc, _span, _spans, _st, epoch_end = results[0]
+    _url, _av, _s, e, _loc, _span, _spans, _st, epoch_end = results[0]
     assert epoch_end == "2023-01-01T12:00:00"
     assert e != epoch_end          # the window ends inside the epoch, not at it
 

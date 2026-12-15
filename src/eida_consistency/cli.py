@@ -30,6 +30,8 @@ from eida_consistency.runner import run_consistency_check
 from eida_consistency.services.station import NodeUnreachableError
 from eida_consistency.utils import nodes
 
+logger = logging.getLogger(__name__)
+
 
 def normalize_log_level(level: str) -> int:
     """Normalize a log level string to its numeric value or raise on invalid."""
@@ -115,7 +117,7 @@ def consistency(ctx, node, epochs, duration, check_psd, delete_old, print_stdout
 
     if delete_old:
         delete_old_reports(report_dir, keep=1)
-        logging.info("Old reports cleaned up, kept only the latest one.")
+        logger.info("Old reports cleaned up, kept only the latest one.")
         return
 
     if not node:
@@ -191,12 +193,11 @@ def check(ctx, node, net, sta, cha, loc, start, end):
         raise click.BadParameter(str(e), param_hint="--node")
     
     # 1. Check Availability
-    logging.info(f"Checking Availability for {net}.{sta}.{loc}.{cha}...")
+    logger.info(f"Checking Availability for {net}.{sta}.{loc}.{cha}...")
     av_res = check_availability_query(base_url, net, sta, cha, start, end, location=loc or "*")
-    available = bool(av_res["ok"])
 
     # 2. Check Dataselect
-    logging.info(f"Checking Dataselect for {net}.{sta}.{loc}.{cha}...")
+    logger.info(f"Checking Dataselect for {net}.{sta}.{loc}.{cha}...")
     ds_res = dataselect(base_url, net, sta, cha, start, end, loc)
     ds_success = ds_res["success"]
     classification = classify_consistency(av_res.get("spans", []), ds_res, (start, end))
@@ -211,37 +212,37 @@ def check(ctx, node, net, sta, cha, loc, start, end):
     from eida_consistency.report.report import triad
     from eida_consistency.services.psd import psd_coverage
 
-    logging.info(f"Checking PSD for {net}.{sta}.{loc}.{cha}...")
+    logger.info(f"Checking PSD for {net}.{sta}.{loc}.{cha}...")
     psd_res = psd_coverage(base_url, net, sta, cha, start, end, loc)
     psd_cls = classify_psd(ds_res, psd_res, (start, end))
     psd_present = psd_cls["p_present"]
 
-    logging.info(f"\nResults for {net}.{sta}.{loc}.{cha} ({start} -> {end}):")
-    logging.info(f"  Availability: {'data present' if avail_has_data else 'no data'} (HTTP {av_res['status']})")
-    logging.info(f"  Dataselect:   {'data present' if ds_success else 'no data'} (status {ds_res['status']})")
-    logging.info(f"  PSD:          {'data present' if psd_present else 'no data'} (status {psd_res['status']})")
+    logger.info(f"\nResults for {net}.{sta}.{loc}.{cha} ({start} -> {end}):")
+    logger.info(f"  Availability: {'data present' if avail_has_data else 'no data'} (HTTP {av_res['status']})")
+    logger.info(f"  Dataselect:   {'data present' if ds_success else 'no data'} (status {ds_res['status']})")
+    logger.info(f"  PSD:          {'data present' if psd_present else 'no data'} (status {psd_res['status']})")
 
     if classification["consistent"] is True:
-        logging.info("  Summary (Avail vs Data): CONSISTENT")
+        logger.info("  Summary (Avail vs Data): CONSISTENT")
     elif classification["consistent"] is False:
-        logging.info("  Summary (Avail vs Data): INCONSISTENT")
+        logger.info("  Summary (Avail vs Data): INCONSISTENT")
     else:
-        logging.info(f"  Summary (Avail vs Data): SKIPPED ({classification['reason']})")
+        logger.info(f"  Summary (Avail vs Data): SKIPPED ({classification['reason']})")
 
     # PSD verdict (Dataselect vs PSD), gated by the 2024-01-01 obligation.
     if psd_res["status"] == "Unsupported":
-        logging.info("  Summary (Data vs PSD):   UNSUPPORTED (node has no PSD coverage service)")
+        logger.info("  Summary (Data vs PSD):   UNSUPPORTED (node has no PSD coverage service)")
     elif psd_cls["status"] == "Skipped":
-        logging.info("  Summary (Data vs PSD):   SKIPPED (transient PSD failure)")
+        logger.info("  Summary (Data vs PSD):   SKIPPED (transient PSD failure)")
     elif psd_cls["consistent"] is False:
         if psd_cls["psd_required"]:
-            logging.info("  Summary (Data vs PSD):   VIOLATION (data on/after 2024-01-01 but no PSD)")
+            logger.info("  Summary (Data vs PSD):   VIOLATION (data on/after 2024-01-01 but no PSD)")
         else:
-            logging.info("  Summary (Data vs PSD):   pre-2024 gap (data but no PSD; PSD not required, informational)")
+            logger.info("  Summary (Data vs PSD):   pre-2024 gap (data but no PSD; PSD not required, informational)")
     else:
-        logging.info("  Summary (Data vs PSD):   CONSISTENT")
+        logger.info("  Summary (Data vs PSD):   CONSISTENT")
 
-    logging.info(
+    logger.info(
         f"  Triangle:     {triad(avail_has_data, ds_success, psd_present)}  "
         f"(▼ Avail  ▲ Data  ▶ PSD; filled=present, hollow=absent)"
     )
@@ -254,14 +255,14 @@ def check(ctx, node, net, sta, cha, loc, start, end):
         timeline = render_timeline(
             start, end, coverage.get("availability", []), coverage.get("dataselect", []), gaps=mismatch
         )
-        logging.info(f"  {timeline}")
-        logging.info("  ▲ Data YES / Avail NO   ▼ Avail YES / Data NO   █ both   · none   | gap boundary")
-        logging.info("")
+        logger.info(f"  {timeline}")
+        logger.info("  ▲ Data YES / Avail NO   ▼ Avail YES / Data NO   █ both   · none   | gap boundary")
+        logger.info("")
         for line in render_gap_table(mismatch):
-            logging.info(f"  {line}")
+            logger.info(f"  {line}")
 
     if not ds_success and ds_res.get("debug"):
-        logging.debug(f"  Debug: {ds_res['debug']}")
+        logger.debug(f"  Debug: {ds_res['debug']}")
 
 
 # ----------------------------------------------------------------------
@@ -300,12 +301,12 @@ def explore(ctx, report, index, days, verbose, as_json, report_dir_opt):
     if not report:
         try:
             report = max(report_dir.glob("*.json"), key=lambda p: p.stat().st_mtime)
-            logging.info(f"Using latest report: {report}")
+            logger.info(f"Using latest report: {report}")
         except ValueError:
             raise click.UsageError(f"No report files found in {report_dir}")
 
     if days == 0:
-        logging.info(
+        logger.info(
             "Note: --days 0 only re-verifies each finding's window without "
             "exploring boundaries. For a plain re-check, use 'rerun' instead."
         )
@@ -346,7 +347,7 @@ def rerun(ctx, report, index, all_rows, verbose, as_json):
     if not report:
         try:
             report = max(report_dir.glob("*.json"), key=lambda p: p.stat().st_mtime)
-            logging.info(f"Using latest report: {report}")
+            logger.info(f"Using latest report: {report}")
         except ValueError:
             raise click.UsageError(f"No report files found in {report_dir}")
 
@@ -359,7 +360,7 @@ def rerun(ctx, report, index, all_rows, verbose, as_json):
 
     # Per-row verdicts already streamed from rerun_report as each finding was
     # re-checked; just close with the tally (no duplicate table).
-    logging.info(f"Summary: {render_summary(result)}")
+    logger.info(f"Summary: {render_summary(result)}")
 
 
 # ----------------------------------------------------------------------
@@ -370,10 +371,10 @@ def reload_nodes():
     """Reload EIDA node list from routing service and update cache."""
     try:
         new_nodes = nodes.refresh_cache_from_routing()
-        logging.info(f"Reloaded {len(new_nodes)} nodes from routing service.")
+        logger.info(f"Reloaded {len(new_nodes)} nodes from routing service.")
         for name, url, _ in new_nodes:
-            logging.info(f"  {name}: {url}")
-    except Exception as exc:
+            logger.info(f"  {name}: {url}")
+    except (RuntimeError, OSError, KeyError, AttributeError, TypeError) as exc:
         raise click.ClickException(f"Failed to reload nodes: {exc}")
 
 
@@ -384,9 +385,9 @@ def reload_nodes():
 def list_nodes():
     """List currently cached EIDA nodes and user-defined nodes."""
     nodes_list = nodes.load_or_refresh_cache()
-    logging.info(f"{len(nodes_list)} nodes currently cached:")
+    logger.info(f"{len(nodes_list)} nodes currently cached:")
     for name, url, _ in nodes_list:
-        logging.info(f"  {name}: {url}")
+        logger.info(f"  {name}: {url}")
 
     try:
         custom = nodes.load_custom_nodes()
@@ -394,14 +395,14 @@ def list_nodes():
         raise click.ClickException(str(exc))
     if custom:
         routing = {name.upper(): url for name, url, _ in nodes_list}
-        logging.info(f"{len(custom)} user-defined nodes (take precedence):")
+        logger.info(f"{len(custom)} user-defined nodes (take precedence):")
         for name, url, _ in custom:
             if name in routing and routing[name] != url:
-                logging.warning(f"  {name}: {url}  (OVERRIDES routing {routing[name]})")
+                logger.warning(f"  {name}: {url}  (OVERRIDES routing {routing[name]})")
             elif name in routing:
-                logging.info(f"  {name}: {url}  (now also in routing - can be removed)")
+                logger.info(f"  {name}: {url}  (now also in routing - can be removed)")
             else:
-                logging.info(f"  {name}: {url}")
+                logger.info(f"  {name}: {url}")
 
 
 # ----------------------------------------------------------------------

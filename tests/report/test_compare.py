@@ -22,7 +22,7 @@ def test_load_report_success(tmp_path):
 def test_load_report_failure(tmp_path):
     p = tmp_path / "bad.json"
     p.write_text("{not json}")
-    with pytest.raises(Exception):
+    with pytest.raises(json.JSONDecodeError):
         cmp._load_report(p)
 
 def test_load_report_url_success(monkeypatch):
@@ -49,7 +49,7 @@ def test_load_report_url_failure(monkeypatch):
         raise requests.exceptions.ConnectionError("Failed to connect")
     
     monkeypatch.setattr(requests, "get", mock_get)
-    with pytest.raises(Exception):
+    with pytest.raises(requests.exceptions.ConnectionError):
         cmp._load_report("https://fake.url/report.json")
 
 
@@ -84,8 +84,8 @@ def test_compare_reports_logs(tmp_path, caplog):
     assert "Score" in logs
 
 def test_compare_reports_with_report_dir(tmp_path, caplog):
-    r1 = make_report(tmp_path / "a.json", "A")
-    r2 = make_report(tmp_path / "b.json", "B")
+    make_report(tmp_path / "a.json", "A")
+    make_report(tmp_path / "b.json", "B")
 
     caplog.set_level(logging.INFO)
     # pass only filenames, but supply report_dir

@@ -32,6 +32,8 @@ from eida_consistency.services.availability import _availability_request
 from eida_consistency.services.psd import _endpoint_from_base, _parse_psd_csv
 from eida_consistency.utils.constants import USER_AGENT
 
+logger = logging.getLogger(__name__)
+
 #: How far either side of the finding to look first. Nearly every run closes
 #: well inside this; widening is the exception, not the rule.
 DEFAULT_HALF_WINDOW_DAYS = 30
@@ -68,14 +70,14 @@ def psd_days(base_url, net, sta, cha, loc, lo: date, hi: date, timeout: int = 90
         r = requests.get(url, params=params, timeout=timeout,
                          headers={"User-Agent": USER_AGENT})
     except requests.exceptions.RequestException as e:
-        logging.debug(f"[psd-span] coverage request failed: {e}")
+        logger.debug(f"[psd-span] coverage request failed: {e}")
         return UNKNOWN
     if r.status_code == 404:
         return None
     if r.status_code == 204 or not r.text.strip():
         return set()
     if r.status_code != 200:
-        logging.debug(f"[psd-span] coverage HTTP {r.status_code}")
+        logger.debug(f"[psd-span] coverage HTTP {r.status_code}")
         return UNKNOWN
     return {date.fromisoformat(s[:10]) for s, _e, _sr, valid in _parse_psd_csv(r.text) if valid}
 
@@ -91,12 +93,12 @@ def data_days(base_url, net, sta, cha, loc, lo: date, hi: date):
         resp, _url = _availability_request(
             base_url, net, sta, cha, _iso(lo), _iso(hi), loc or "*")
     except requests.exceptions.RequestException as e:
-        logging.debug(f"[psd-span] availability request failed: {e}")
+        logger.debug(f"[psd-span] availability request failed: {e}")
         return UNKNOWN
     if resp.status_code == 204:
         return set()
     if resp.status_code != 200:
-        logging.debug(f"[psd-span] availability HTTP {resp.status_code}")
+        logger.debug(f"[psd-span] availability HTTP {resp.status_code}")
         return UNKNOWN
     out: set[date] = set()
     for line in resp.text.splitlines():

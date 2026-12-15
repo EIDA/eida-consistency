@@ -12,6 +12,8 @@ from eida_consistency.services.dataselect import dataselect
 from eida_consistency.services.psd import psd_coverage
 from eida_consistency.utils.nodes import load_node_url
 
+logger = logging.getLogger(__name__)
+
 _BAR_WIDTH = 20
 
 # Version of the machine-readable fix schema returned by explore_boundaries and
@@ -41,7 +43,7 @@ def _parse_iso(s: str) -> datetime:
     """Parse ISO string into UTC-aware datetime."""
     if not s:
         return None
-    dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(str(s))
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
     return dt.astimezone(UTC)
@@ -82,12 +84,12 @@ def _check_window(
     consistent = classification["consistent"]
 
     if verbose:
-        logging.info(
+        logger.info(
             f"  Availability URL: {base_url}availability/1/query?"
             f"network={net}&station={sta}&location={loc}&channel={cha}"
             f"&start={_iso(t0)}&end={_iso(t1)}&format=json"
         )
-        logging.info(
+        logger.info(
             f"  Dataselect URL:   {base_url}dataselect/1/query?"
             f"network={net}&station={sta}&location={loc}&channel={cha}"
             f"&starttime={_iso(t0)}&endtime={_iso(t1)}&nodata=204"
@@ -95,14 +97,14 @@ def _check_window(
         # PSD (day-granularity); informational alongside the A-D boundary walk.
         psd_res = psd_coverage(base_url, net, sta, cha, _iso(t0), _iso(t1), loc)
         psd_present = bool(psd_res.get("day_covered"))
-        logging.info(f"  PSD URL:          {psd_res.get('url')}")
-        logging.info(
+        logger.info(f"  PSD URL:          {psd_res.get('url')}")
+        logger.info(
             f"  Result -> availability window_covered={window_covered}, "
             f"dataselect success={ds['success']}, PSD present={psd_present}, "
             f"consistent={consistent}"
         )
     else:
-        logging.debug(f"  Checked {t0.date()} -> consistent={consistent}")
+        logger.debug(f"  Checked {t0.date()} -> consistent={consistent}")
 
     return consistent
 
@@ -180,7 +182,7 @@ def explore_boundaries(
     targets = select_targets(report, indices)
 
     if not targets:
-        logging.info("No targets to explore (all consistent or no matching index).")
+        logger.info("No targets to explore (all consistent or no matching index).")
         return {
             "schema_version": SCHEMA_VERSION,
             "node": report["summary"]["node"],
@@ -196,7 +198,7 @@ def explore_boundaries(
 
     for item_num, r in enumerate(targets, start=1):
         if r.get("consistent") is not False:
-            logging.debug(f"Index {r['index']} is marked consistent -> skipping.")
+            logger.debug(f"Index {r['index']} is marked consistent -> skipping.")
             continue
 
         net, sta, cha, loc = r["network"], r["station"], r["channel"], r["location"]
@@ -204,13 +206,13 @@ def explore_boundaries(
         slice_start = _parse_iso(r["starttime"])
         slice_end = _parse_iso(r["endtime"])
 
-        logging.info(f"[{item_num}/{total}] {label}")
+        logger.info(f"[{item_num}/{total}] {label}")
 
         # --- Re-verify current status on the EXACT reported window (deterministic) ---
-        logging.info(f"  Verifying current status of {slice_start} → {slice_end}...")
+        logger.info(f"  Verifying current status of {slice_start} → {slice_end}...")
         current_status = _check_window(base_url, net, sta, cha, loc, slice_start, slice_end, verbose)
         if current_status is True:
-            logging.info("  FIXED: This window is now consistent. Skipping exploration.")
+            logger.info("  FIXED: This window is now consistent. Skipping exploration.")
             summary.append({
                 "label": label,
                 "window": f"{slice_start.date()} (Verified Fixed)",
@@ -225,7 +227,7 @@ def explore_boundaries(
             })
             continue
         if current_status is None:
-            logging.info("  TRANSIENT: Current Dataselect retrieval failed transiently. Skipping exploration.")
+            logger.info("  TRANSIENT: Current Dataselect retrieval failed transiently. Skipping exploration.")
             summary.append({
                 "label": label,
                 "window": f"{slice_start.date()} (Transient retrieval failure)",
@@ -242,14 +244,12 @@ def explore_boundaries(
 
         # --- Walk backward ---
         back = slice_start.date()
-        hit_limit = True
         for back_step in range(1, max_days + 1):
             prev_day = back - timedelta(days=1)
             t0 = datetime.combine(prev_day, datetime.min.time(), tzinfo=UTC)
             t1 = datetime.combine(prev_day, datetime.max.time(), tzinfo=UTC)
             _progress("back", back_step, max_days, str(prev_day))
             if _slice_consistent(base_url, net, sta, cha, loc, t0, t1, verbose):
-                hit_limit = False
                 _progress_done("back", back_step, max_days, str(prev_day), False)
                 break
             back = prev_day
@@ -302,18 +302,18 @@ def explore_boundaries(
     # -- Final summary ---------------------------------------------------------
     sep = "-" * 72
     n = len(summary)
-    logging.info("")
-    logging.info(sep)
-    logging.info(f"  EXPLORATION SUMMARY  ({n} inconsistenc{'y' if n == 1 else 'ies'})")
-    logging.info(sep)
+    logger.info("")
+    logger.info(sep)
+    logger.info(f"  EXPLORATION SUMMARY  ({n} inconsistenc{'y' if n == 1 else 'ies'})")
+    logger.info(sep)
     for i, s in enumerate(summary, start=1):
-        logging.info(f"  [{i}/{n}] {s['label']}")
-        logging.info(f"        Window : {s['window']}")
-        logging.info(f"        Action : {s['action']}")
-        logging.info(f"        Command: {s['cmd']}")
+        logger.info(f"  [{i}/{n}] {s['label']}")
+        logger.info(f"        Window : {s['window']}")
+        logger.info(f"        Action : {s['action']}")
+        logger.info(f"        Command: {s['cmd']}")
         if i < n:
-            logging.info("")
-    logging.info(sep)
+            logger.info("")
+    logger.info(sep)
 
     return {
         "schema_version": SCHEMA_VERSION,

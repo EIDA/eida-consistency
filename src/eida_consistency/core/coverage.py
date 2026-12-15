@@ -18,7 +18,7 @@ def parse_iso(s: str | None) -> datetime | None:
     if not s or not str(s).strip():
         return None
     try:
-        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        d = datetime.fromisoformat(str(s))
     except ValueError:
         return None
     if d.tzinfo is None:

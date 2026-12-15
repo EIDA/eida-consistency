@@ -35,9 +35,11 @@ from __future__ import annotations
 
 import logging
 import random
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from eida_consistency.services.availability import check_availability_query
+
+logger = logging.getLogger(__name__)
 
 
 def _parse_iso(dt: str | None) -> datetime | None:
@@ -46,7 +48,7 @@ def _parse_iso(dt: str | None) -> datetime | None:
         return None
     try:
         return datetime.fromisoformat(str(dt).replace("Z", ""))
-    except Exception:
+    except ValueError:
         return None
 
 
@@ -57,7 +59,8 @@ def _inside_any_span(
     for s in spans:
         try:
             s_start, s_end = _parse_iso(s["start"]), _parse_iso(s["end"])
-        except Exception:
+        except (KeyError, TypeError) as e:
+            logger.debug(f"Skipping malformed availability span {s}: {e}")
             continue
         if not s_start or not s_end:
             continue
@@ -120,7 +123,7 @@ def check_candidate(
             continue
 
         ch_start = _parse_iso(sample.get("starttime"))
-        ch_end = _parse_iso(sample.get("endtime")) or datetime.utcnow()
+        ch_end = _parse_iso(sample.get("endtime")) or datetime.now(UTC).replace(tzinfo=None)
         if not ch_start or not ch_end or ch_start >= ch_end:
             continue
 
@@ -164,7 +167,7 @@ def check_candidate(
         used.add(key)
 
     # Final summary line
-    logging.info(
+    logger.info(
         f"Final usable epochs: {len(results)} / {epochs} "
         f"(from {len(pool)} candidates, {attempts} attempts)"
     )

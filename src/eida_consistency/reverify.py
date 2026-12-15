@@ -17,6 +17,8 @@ import requests
 from eida_consistency.explorer import _check_window, _parse_iso
 from eida_consistency.services.psd import psd_coverage
 
+logger = logging.getLogger(__name__)
+
 # Verdicts, keyed by (prior consistent state, current consistent state).
 # Prior is the row's ``consistent`` value in the report; current is the live
 # re-check. ``None`` current means a transient dataselect failure.
@@ -55,7 +57,7 @@ def reverify_psd_row(base_url: str, row: dict, verbose: bool = False) -> str | N
         str(row["starttime"]), str(row["endtime"]), row.get("location", ""),
     )
     if verbose:
-        logging.info(f"  PSD URL: {res.get('url')}")
+        logger.info(f"  PSD URL: {res.get('url')}")
     # A failed or unsupported check is not evidence either way.
     if not res.get("success") or res.get("status") in ("Unsupported",):
         return SKIPPED
@@ -69,10 +71,10 @@ def reverify_psd_row(base_url: str, row: dict, verbose: bool = False) -> str | N
 def load_report(path_or_url: str) -> dict:
     """Load a report from a local path or an http(s) URL."""
     path_or_url = str(path_or_url)
-    if path_or_url.startswith("http://") or path_or_url.startswith("https://"):
+    if path_or_url.startswith(("http://", "https://")):
         from eida_consistency.utils.constants import USER_AGENT
 
-        logging.info(f"Fetching report from URL: {path_or_url}")
+        logger.info(f"Fetching report from URL: {path_or_url}")
         response = requests.get(
             path_or_url, headers={"User-Agent": USER_AGENT}, timeout=30
         )

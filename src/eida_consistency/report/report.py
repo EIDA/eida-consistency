@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -185,12 +186,9 @@ def build_psd_section(records: list[dict[str, Any]]) -> list[str]:
     if not checked:
         return []
 
-    consistent = buckets.get("consistent", [])
     violations = buckets.get("violation", [])
     pregaps = buckets.get("pregap", [])
     orphans = buckets.get("orphan", [])
-    nodata = buckets.get("nodata", [])
-    skipped = buckets.get("skipped", []) + buckets.get("unsupported", [])
 
     sc = psd_scores(records)
     n_skipped = len(buckets.get("skipped", []))
@@ -214,10 +212,10 @@ def build_psd_section(records: list[dict[str, Any]]) -> list[str]:
     lines = [
         "## PSD",
         "",
-        "Three services per window: **▼** availability, **▲** dataselect, **▶** PSD. "
+        ("Three services per window: **▼** availability, **▲** dataselect, **▶** PSD. "
         "A filled triangle means that service has the data; a hollow one (▽ △ ▷) "
         "means it does not. Dataselect is the one to trust. PSD is made once a day, "
-        "and is only required from **2024-01-01** onwards.",
+        "and is only required from **2024-01-01** onwards."),
         "",
 
         "### Missing PSD — required (data from 2024 onwards)",
@@ -337,7 +335,7 @@ def render_timeline(window_start, window_end, avail, ds, width: int = 58, gaps=N
 
     if gaps and total > 0:
         ordered = sorted(gaps, key=lambda m: m.get("start", ""))
-        for a, b in zip(ordered, ordered[1:]):
+        for a, b in itertools.pairwise(ordered):
             ae, bs = parse_iso(a.get("end")), parse_iso(b.get("start"))
             if ae is None or bs is None:
                 continue
@@ -493,7 +491,7 @@ def _make_unique_filename(node: str, timestamp: str, extension: str) -> str:
     keeps the ``.json`` and ``.md`` of one run a matched pair, since microsecond
     precision would otherwise differ between two ``datetime.now()`` calls.
     """
-    dt = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(str(timestamp))
     stamp = dt.astimezone(UTC).strftime("%Y%m%d_%H%M%S_%f")
     return f"{node.lower()}_{stamp}.{extension}"
 

@@ -7,11 +7,7 @@ from typing import Any
 
 from eida_consistency.report.report import REPORT_DIR
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%H:%M:%S",
-)
+logger = logging.getLogger(__name__)
 
 
 def load_reports(report_dir: Path) -> list[tuple[Path, dict[str, Any]]]:
@@ -21,8 +17,8 @@ def load_reports(report_dir: Path) -> list[tuple[Path, dict[str, Any]]]:
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             reports.append((path, data))
-        except Exception as exc:
-            logging.error(f"Failed to load {path}: {exc}")
+        except (OSError, ValueError) as exc:
+            logger.error(f"Failed to load {path}: {exc}")
     return reports
 
 
@@ -100,17 +96,22 @@ def create_markdown_summary(report_dir: Path = REPORT_DIR / "nodes") -> Path:
     """Generate the global Markdown summary file."""
     reports = load_reports(report_dir)
     if not reports:
-        logging.warning("No reports found.")
+        logger.warning("No reports found.")
         return Path("")
 
     md = build_markdown(reports)
     out_path = REPORT_DIR / "summary.md"
     out_path.write_text(md, encoding="utf-8")
-    logging.info(f"Markdown summary saved to {out_path}")
+    logger.info(f"Markdown summary saved to {out_path}")
     return out_path
 
 
 def main():
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
     create_markdown_summary()
 
 

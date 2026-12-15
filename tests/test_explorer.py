@@ -236,9 +236,11 @@ def test_explore_boundaries_url_http_error():
     mock_response = MagicMock()
     mock_response.raise_for_status.side_effect = req.HTTPError("404 Not Found")
 
-    with patch("eida_consistency.reverify.requests.get", return_value=mock_response):
-        with pytest.raises(req.HTTPError):
-            explorer.explore_boundaries("https://example.com/missing.json")
+    with (
+        patch("eida_consistency.reverify.requests.get", return_value=mock_response),
+        pytest.raises(req.HTTPError),
+    ):
+        explorer.explore_boundaries("https://example.com/missing.json")
 
 
 def test_explore_boundaries_url_inconsistent(monkeypatch, caplog):

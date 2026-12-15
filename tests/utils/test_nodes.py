@@ -2,6 +2,7 @@ import json
 import logging
 
 import pytest
+import requests
 
 from eida_consistency.utils import nodes
 
@@ -55,7 +56,7 @@ def test_refresh_cache_success(monkeypatch, tmp_path):
 def test_refresh_cache_failure(monkeypatch):
     class BadResponse:
         def raise_for_status(self):
-            raise Exception("fail")
+            raise requests.HTTPError("fail")
         def json(self):
             return {}
 
@@ -80,7 +81,7 @@ def test_load_or_refresh_cache_bad_file(monkeypatch, tmp_path):
     cache_file.write_text("not-json", encoding="utf-8")
     monkeypatch.setattr(nodes, "CACHE_FILE", cache_file)
     # patch refresh_cache_from_routing to throw
-    monkeypatch.setattr(nodes, "refresh_cache_from_routing", lambda: (_ for _ in ()).throw(Exception("boom")))
+    monkeypatch.setattr(nodes, "refresh_cache_from_routing", lambda: (_ for _ in ()).throw(RuntimeError("boom")))
 
     result = nodes.load_or_refresh_cache()
     # Should fall back to DEFAULT_NODES
@@ -255,3 +256,16 @@ def test_probe_node(monkeypatch):
         problem.startswith("not an FDSN service")
         for problem in nodes.probe_node("https://afad.example.org/fdsnws/").values()
     )
+
+
+def test_refresh_cache_non_json_reply_is_a_runtime_error(monkeypatch):
+    """A 200 carrying an HTML error page must fall back like any other failure."""
+    class HtmlResponse:
+        def raise_for_status(self):
+            pass
+        def json(self):
+            raise ValueError("not json")
+
+    monkeypatch.setattr("requests.get", lambda *a, **k: HtmlResponse())
+    with pytest.raises(RuntimeError):
+        nodes.refresh_cache_from_routing()

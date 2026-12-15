@@ -25,6 +25,8 @@ from .services.psd import psd_coverage
 from .services.station import fetch_candidates
 from .utils.nodes import load_node_url
 
+logger = logging.getLogger(__name__)
+
 
 def _utc_day_range(start: str, end: str) -> tuple[str, str]:
     """The UTC day(s) a window spans: floor(start day) → ceil(end day).
@@ -89,19 +91,19 @@ def run_consistency_check(
     base_url = load_node_url(node)
 
     if percentage is not None:
-        logging.info(f" Fetching candidates (Percentage {percentage:.1%} of available stations)...")
+        logger.info(f" Fetching candidates (Percentage {percentage:.1%} of available stations)...")
         candidates = fetch_candidates(base_url, percentage=percentage)
         # If percentage logic is used, we test ONE epoch per selected candidate.
         epochs = len(candidates)
     else:
-        logging.info(f" Fetching random candidates for node: {node}...")
+        logger.info(f" Fetching random candidates for node: {node}...")
         # Always fetch station_multiplier × epochs candidates
         epochs = epochs or 10  # fallback if None
         target_candidates = epochs * station_multiplier
         candidates = fetch_candidates(base_url, max_candidates=target_candidates)
 
     if not candidates:
-        logging.warning("No candidates fetched. No report will be generated.")
+        logger.warning("No candidates fetched. No report will be generated.")
         return None
 
     # Each item: (url, available, start, end, loc_exact, matched_span)
@@ -113,7 +115,7 @@ def run_consistency_check(
         duration=duration,
     )
 
-    logging.info("Checking availability + dataselect consistency in parallel:\n")
+    logger.info("Checking availability + dataselect consistency in parallel:\n")
 
     all_logs, all_records = [], []
 
@@ -205,7 +207,7 @@ def run_consistency_check(
             net = next(p.split("=")[1] for p in parts if p.startswith("network="))
             sta = next(p.split("=")[1] for p in parts if p.startswith("station="))
             cha = next(p.split("=")[1] for p in parts if p.startswith("channel="))
-        except Exception:
+        except (IndexError, StopIteration):
             net, sta, cha = "?", "?", "?"
 
         match = next(
@@ -224,11 +226,11 @@ def run_consistency_check(
         futures = [executor.submit(worker, a) for a in args_list]
         for fut in concurrent.futures.as_completed(futures):
             log, record = fut.result()
-            logging.info(log + "\n")
+            logger.info(log + "\n")
             all_logs.append(log)
             all_records.append(record)
 
-    logging.info(f"Collected {len(all_records)} results.")
+    logger.info(f"Collected {len(all_records)} results.")
 
     # --- Measure test duration ---
     end_time = time.time()
@@ -247,9 +249,9 @@ def run_consistency_check(
 
     json_path = save_report_json(report, report_dir=report_dir)
     md_path = save_report_markdown(report, report_dir=report_dir)
-    logging.info(f"Report saved to: {json_path}")
-    logging.info(f"Markdown saved to: {md_path}")
-    logging.info(f"Test duration: {test_duration} seconds")
+    logger.info(f"Report saved to: {json_path}")
+    logger.info(f"Markdown saved to: {md_path}")
+    logger.info(f"Test duration: {test_duration} seconds")
     if print_stdout:
         sys.stdout.write(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
         sys.stdout.flush()
