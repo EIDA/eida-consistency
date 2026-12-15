@@ -9,8 +9,7 @@ with corrupt data and no availability was scored **Consistent**. It now has its
 own status, `CorruptData`: left out of the score, counted in
 `summary.total_corrupt`, and listed with its URL under "Corrupt data" in the
 Markdown report. The file is no longer downloaded up to three more times, and one
-warning replaces ObsPy's per-record ones. `total_transient` no longer includes
-these windows.
+warning replaces ObsPy's per-record ones.
 
 ### Fixed — a service that did not answer read as "no data" — #71
 
