@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import logging
 import random
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import requests
 
@@ -25,13 +25,13 @@ def _parse_iso(s: str) -> datetime:
     """Parse ISO string into UTC-aware datetime."""
     dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
-def _parse_text_availability(text: str) -> List[Dict[str, Any]]:
+def _parse_text_availability(text: str) -> list[dict[str, Any]]:
     """Parse text format availability response into spans."""
-    spans: List[Dict[str, Any]] = []
+    spans: list[dict[str, Any]] = []
     for line in text.strip().splitlines():
         if not line or line.startswith("#"):
             continue
@@ -74,11 +74,11 @@ def check_day_availability(
     day: datetime,
     location: str | None = "*",
     verbose: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Check if availability covers a random 10-minute Dataselect window in a given day."""
     location = _normalize_location(location)
-    t0 = datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc)
-    t1 = datetime.combine(day, datetime.max.time(), tzinfo=timezone.utc)
+    t0 = datetime.combine(day, datetime.min.time(), tzinfo=UTC)
+    t1 = datetime.combine(day, datetime.max.time(), tzinfo=UTC)
 
     avail_url = (
         f"{base_url}availability/1/query?"

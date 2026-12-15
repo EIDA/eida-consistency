@@ -1,9 +1,10 @@
-import pytest
 import json
 import logging
 from pathlib import Path
-import eida_consistency.report.compare as cmp
 
+import pytest
+
+import eida_consistency.report.compare as cmp
 
 # -----------------
 # _load_report

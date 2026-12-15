@@ -1,5 +1,7 @@
 from eida_consistency.core.consistency import (
-    classify_consistency, is_transient_dataselect_failure, classify_psd,
+    classify_consistency,
+    classify_psd,
+    is_transient_dataselect_failure,
 )
 
 WINDOW = ("2020-01-09T23:55:00", "2020-01-10T00:05:00")

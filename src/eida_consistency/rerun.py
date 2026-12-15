@@ -9,14 +9,13 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import List, Optional
 
 from eida_consistency.reverify import (
-    load_report,
-    select_targets,
-    reverify_row,
-    reverify_psd_row,
     is_psd_finding,
+    load_report,
+    reverify_psd_row,
+    reverify_row,
+    select_targets,
 )
 from eida_consistency.utils.nodes import load_node_url
 
@@ -38,7 +37,7 @@ def _window(row: dict) -> str:
 
 def rerun_report(
     report_path: str | Path,
-    indices: Optional[List[int]] = None,
+    indices: list[int] | None = None,
     all_rows: bool = False,
     verbose: bool = False,
 ) -> dict:
@@ -72,9 +71,7 @@ def rerun_report(
             shown.append(verdict)
         else:
             shown.append(f"A/D {verdict}")
-        if psd_verdict is not None and (is_psd_finding(row) or row.get("consistent") is False):
-            shown.append(f"PSD {psd_verdict}")
-        elif psd_verdict is not None and not shown:
+        if psd_verdict is not None and (is_psd_finding(row) or row.get("consistent") is False) or psd_verdict is not None and not shown:
             shown.append(f"PSD {psd_verdict}")
         logging.info(f"[{n}/{total}] {_label(row):<16} {_window(row)} ... {'  '.join(shown)}")
         entry = {

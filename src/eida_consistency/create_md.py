@@ -3,7 +3,7 @@
 import json
 import logging
 from pathlib import Path
-from typing import List, Tuple, Dict, Any
+from typing import Any
 
 from eida_consistency.report.report import REPORT_DIR
 
@@ -14,9 +14,9 @@ logging.basicConfig(
 )
 
 
-def load_reports(report_dir: Path) -> List[Tuple[Path, Dict[str, Any]]]:
+def load_reports(report_dir: Path) -> list[tuple[Path, dict[str, Any]]]:
     """Load all JSON reports under reports/nodes/*."""
-    reports: List[Tuple[Path, Dict[str, Any]]] = []
+    reports: list[tuple[Path, dict[str, Any]]] = []
     for path in sorted(report_dir.rglob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
@@ -26,7 +26,7 @@ def load_reports(report_dir: Path) -> List[Tuple[Path, Dict[str, Any]]]:
     return reports
 
 
-def build_markdown(reports: List[Tuple[Path, Dict[str, Any]]]) -> str:
+def build_markdown(reports: list[tuple[Path, dict[str, Any]]]) -> str:
     """Build Markdown summary content from loaded reports."""
     lines = ["# Global EIDA Consistency Summary", ""]
 

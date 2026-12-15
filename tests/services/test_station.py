@@ -1,6 +1,7 @@
 import pytest
 import requests
-import eida_consistency.services.station as station
+
+from eida_consistency.services import station
 
 
 class DummyResp:

@@ -12,8 +12,9 @@ Return flat candidates:
 
 import logging
 import random
-import requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
+
+import requests
 
 from eida_consistency.utils.constants import USER_AGENT
 

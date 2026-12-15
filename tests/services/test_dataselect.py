@@ -1,5 +1,5 @@
 import types
-import pytest
+
 import eida_consistency.services.dataselect as ds
 
 

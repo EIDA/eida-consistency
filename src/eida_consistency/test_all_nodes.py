@@ -4,12 +4,11 @@ Each node will get its own subfolder in reports/nodes/<node>/.
 """
 
 import logging
-from pathlib import Path
 
-from eida_consistency.utils import nodes
-from eida_consistency.runner import run_consistency_check
 from eida_consistency.report.report import REPORT_DIR
+from eida_consistency.runner import run_consistency_check
 from eida_consistency.services.station import fetch_candidates
+from eida_consistency.utils import nodes
 
 logging.basicConfig(
     level=logging.INFO,

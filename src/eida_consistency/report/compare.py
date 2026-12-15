@@ -3,12 +3,12 @@
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict
-
+from typing import Any
 
 import requests
 
-def _load_report(path: str | Path) -> Dict[str, Any]:
+
+def _load_report(path: str | Path) -> dict[str, Any]:
     """Load a JSON report from disk or URL."""
     path_str = str(path)
     if path_str.startswith("http://") or path_str.startswith("https://"):

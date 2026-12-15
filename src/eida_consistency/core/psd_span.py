@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, timedelta
-from typing import Any, Dict, Optional, Set
+from typing import Any
 
 import requests
 
@@ -98,7 +98,7 @@ def data_days(base_url, net, sta, cha, loc, lo: date, hi: date):
     if resp.status_code != 200:
         logging.debug(f"[psd-span] availability HTTP {resp.status_code}")
         return UNKNOWN
-    out: Set[date] = set()
+    out: set[date] = set()
     for line in resp.text.splitlines():
         if not line.strip() or line.startswith("#"):
             continue
@@ -116,7 +116,7 @@ def data_days(base_url, net, sta, cha, loc, lo: date, hi: date):
     return out
 
 
-def run_around(day: date, missing: Set[date]) -> list:
+def run_around(day: date, missing: set[date]) -> list:
     """The contiguous block of missing days containing `day`."""
     if day not in missing:
         return []
@@ -134,10 +134,10 @@ def run_around(day: date, missing: Set[date]) -> list:
 
 def resolve_span(
     base_url: str,
-    record: Dict[str, Any],
+    record: dict[str, Any],
     half_window: int = DEFAULT_HALF_WINDOW_DAYS,
     max_rounds: int = MAX_WIDEN_ROUNDS,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Resolve one PSD finding to its full run.
 
     ``status`` is one of:

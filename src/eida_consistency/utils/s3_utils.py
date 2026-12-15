@@ -2,8 +2,9 @@
 Utilities for uploading reports to the Resif S3 (MinIO) bucket.
 """
 
-import os
 import logging
+import os
+
 import boto3
 from botocore.exceptions import BotoCoreError, ClientError
 

@@ -11,10 +11,12 @@ import time
 import traceback
 from io import BytesIO
 from urllib.parse import urlparse
-from eida_consistency.utils.constants import USER_AGENT
+
 import requests
-from obspy.clients.fdsn import Client
 from obspy import UTCDateTime, read
+from obspy.clients.fdsn import Client
+
+from eida_consistency.utils.constants import USER_AGENT
 
 
 def _segments_from_stream(st) -> list:
@@ -117,7 +119,6 @@ def dataselect(
             last_error = traceback.format_exc()
             last_status = type(e).__name__
             # Fall through to raw HTTP attempt below
-            pass
 
         # Attempt #2 — raw HTTP GET + obspy.read
         try:

@@ -11,7 +11,6 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import List, Optional
 
 import requests
 
@@ -42,7 +41,7 @@ def is_psd_finding(row: dict) -> bool:
     )
 
 
-def reverify_psd_row(base_url: str, row: dict, verbose: bool = False) -> Optional[str]:
+def reverify_psd_row(base_url: str, row: dict, verbose: bool = False) -> str | None:
     """Re-check whether the row's day has a PSD now.
 
     Returns None when the row carries no PSD information at all (a pre-PSD
@@ -84,9 +83,9 @@ def load_report(path_or_url: str) -> dict:
 
 def select_targets(
     report: dict,
-    indices: Optional[List[int]] = None,
+    indices: list[int] | None = None,
     include_consistent: bool = False,
-) -> List[dict]:
+) -> list[dict]:
     """Pick the result rows to re-verify.
 
     ``indices`` selects explicit rows (overrides everything else). Otherwise

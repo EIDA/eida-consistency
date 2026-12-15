@@ -1,31 +1,29 @@
 """CLI entry point and orchestration for running consistency checks."""
 from __future__ import annotations
 
-import logging
 import concurrent.futures
 import json
+import logging
 import sys
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Optional
 
-from .core.coverage import parse_iso
-
-from .services.station import fetch_candidates
-from .services.dataselect import dataselect
-from .services.availability import day_has_spans
-from .services.psd import psd_coverage
 from .core.checker import check_candidate
 from .core.consistency import classify_consistency, classify_psd
-from .utils.nodes import load_node_url
+from .core.coverage import parse_iso
 from .core.formatter import format_result
 from .report.report import (
+    REPORT_DIR,
     create_report_object,
     save_report_json,
     save_report_markdown,
-    REPORT_DIR,
 )
+from .services.availability import day_has_spans
+from .services.dataselect import dataselect
+from .services.psd import psd_coverage
+from .services.station import fetch_candidates
+from .utils.nodes import load_node_url
 
 
 def _utc_day_range(start: str, end: str) -> tuple[str, str]:
@@ -50,7 +48,7 @@ def run_consistency_check(
     report_dir: Path = REPORT_DIR,
     station_multiplier: int = 3,
     check_psd: bool = True,
-) -> Optional[Path]:
+) -> Path | None:
     """
     Run the availability + dataselect consistency check and write reports.
 

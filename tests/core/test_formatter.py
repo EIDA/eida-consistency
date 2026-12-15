@@ -1,4 +1,4 @@
-import eida_consistency.core.formatter as formatter
+from eida_consistency.core import formatter
 
 
 def make_match():

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 from eida_consistency.core.coverage import (
-    parse_iso, tolerance_seconds, clip_intervals, mismatch_intervals_directional,
+    clip_intervals,
+    mismatch_intervals_directional,
+    parse_iso,
+    tolerance_seconds,
 )
 from eida_consistency.utils.constants import PSD_REQUIRED_SINCE
 
@@ -48,7 +51,7 @@ def _first_samplerate(segments, spans):
     return None
 
 
-def classify_consistency(spans, ds_result: Dict[str, Any], window) -> Dict[str, Any]:
+def classify_consistency(spans, ds_result: dict[str, Any], window) -> dict[str, Any]:
     """Compare availability spans vs dataselect segments within `window`.
 
     spans:     list of availability span dicts ({"start","end","samplerate"}).
@@ -94,8 +97,8 @@ def classify_consistency(spans, ds_result: Dict[str, Any], window) -> Dict[str, 
     }
 
 
-def classify_psd(ds_result: Dict[str, Any], psd_result: Dict[str, Any], window,
-                 day_check=None) -> Dict[str, Any]:
+def classify_psd(ds_result: dict[str, Any], psd_result: dict[str, Any], window,
+                 day_check=None) -> dict[str, Any]:
     """Compare dataselect (ground truth) vs PSD day-coverage for `window`.
 
     `day_check` is an optional zero-argument probe returning

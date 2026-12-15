@@ -14,18 +14,20 @@ $ uv run eida-consistency add-node AFAD https://example.afad.gov.tr/fdsnws/
 import json
 import logging
 from pathlib import Path
+
 from dotenv import load_dotenv
 
 # Load environment variables from .env file
 load_dotenv()
 
 import click
+
+from eida_consistency.core.consistency import classify_consistency
+from eida_consistency.explorer import explore_boundaries
+from eida_consistency.report.compare import compare_reports
+from eida_consistency.report.report import REPORT_DIR, delete_old_reports
 from eida_consistency.runner import run_consistency_check
 from eida_consistency.services.station import NodeUnreachableError
-from eida_consistency.report.compare import compare_reports
-from eida_consistency.report.report import delete_old_reports, REPORT_DIR
-from eida_consistency.explorer import explore_boundaries
-from eida_consistency.core.consistency import classify_consistency
 from eida_consistency.utils import nodes
 
 
@@ -205,9 +207,9 @@ def check(ctx, node, net, sta, cha, loc, start, end):
     avail_has_data = bool(av_res.get("spans"))
 
     # 3. Check PSD (Availability / Dataselect / PSD triangle; dataselect = truth)
-    from eida_consistency.services.psd import psd_coverage
     from eida_consistency.core.consistency import classify_psd
     from eida_consistency.report.report import triad
+    from eida_consistency.services.psd import psd_coverage
 
     logging.info(f"Checking PSD for {net}.{sta}.{loc}.{cha}...")
     psd_res = psd_coverage(base_url, net, sta, cha, start, end, loc)
@@ -244,7 +246,7 @@ def check(ctx, node, net, sta, cha, loc, start, end):
         f"(▼ Avail  ▲ Data  ▶ PSD; filled=present, hollow=absent)"
     )
 
-    from eida_consistency.report.report import render_timeline, render_gap_table
+    from eida_consistency.report.report import render_gap_table, render_timeline
 
     mismatch = classification.get("mismatch", [])
     coverage = classification.get("coverage") or {}
@@ -338,7 +340,7 @@ def explore(ctx, report, index, days, verbose, as_json, report_dir_opt):
 @click.pass_context
 def rerun(ctx, report, index, all_rows, verbose, as_json):
     """Re-verify a report's inconsistencies (no boundary walk, no dmtri)."""
-    from eida_consistency.rerun import rerun_report, render_summary
+    from eida_consistency.rerun import render_summary, rerun_report
 
     report_dir: Path = ctx.obj["report_dir"]
     if not report:

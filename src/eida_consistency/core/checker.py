@@ -33,15 +33,14 @@ stats = {
 
 from __future__ import annotations
 
-import random
 import logging
+import random
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional, Tuple
 
 from eida_consistency.services.availability import check_availability_query
 
 
-def _parse_iso(dt: Optional[str]) -> Optional[datetime]:
+def _parse_iso(dt: str | None) -> datetime | None:
     """Parse an ISO-8601 string (tolerate trailing 'Z')."""
     if not dt or not str(dt).strip():
         return None
@@ -52,8 +51,8 @@ def _parse_iso(dt: Optional[str]) -> Optional[datetime]:
 
 
 def _inside_any_span(
-    t0: datetime, t1: datetime, spans: List[Dict[str, str]]
-) -> Tuple[bool, Dict[str, str] | None]:
+    t0: datetime, t1: datetime, spans: list[dict[str, str]]
+) -> tuple[bool, dict[str, str] | None]:
     """Check if [t0, t1] is fully covered by any availability span."""
     for s in spans:
         try:
@@ -69,11 +68,11 @@ def _inside_any_span(
 
 def check_candidate(
     base_url: str,
-    candidate: Dict[str, str],
-    candidates: Optional[List[Dict[str, str]]] = None,
+    candidate: dict[str, str],
+    candidates: list[dict[str, str]] | None = None,
     epochs: int = 10,
     duration: int = 600,
-) -> Tuple[List[Tuple[str, bool, str, str, str, Dict[str, str] | None]], Dict[str, int]]:
+) -> tuple[list[tuple[str, bool, str, str, str, dict[str, str] | None]], dict[str, int]]:
     """
     Build up to `epochs` test cases and check availability coverage.
 
@@ -89,7 +88,7 @@ def check_candidate(
     if duration < 600:
         raise ValueError("Duration must be at least 600 seconds (10 minutes).")
 
-    results: List[Tuple[str, bool, str, str, str, Dict[str, str] | None]] = []
+    results: list[tuple[str, bool, str, str, str, dict[str, str] | None]] = []
 
     pool = [
         c for c in (candidates or [candidate])

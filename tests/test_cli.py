@@ -1,10 +1,11 @@
 import json
-import pytest
 import logging
 from pathlib import Path
-from click.testing import CliRunner
-import eida_consistency.cli as cli
 
+import pytest
+from click.testing import CliRunner
+
+from eida_consistency import cli
 
 # -----------------
 # normalize_log_level / _setup_logging
@@ -308,7 +309,7 @@ def test_explore_without_json_flag_prints_no_json(monkeypatch, tmp_path):
 
 def test_explore_json_end_to_end(monkeypatch, tmp_path):
     """--json runs the REAL explore_boundaries and emits structured fixes on stdout."""
-    import eida_consistency.explorer as explorer
+    from eida_consistency import explorer
     report = tmp_path / "rep.json"
     report.write_text(json.dumps({
         "summary": {"node": "NOA"},
@@ -381,7 +382,7 @@ def test_list_nodes(monkeypatch, caplog):
 # -----------------
 
 def test_check_command_consistent(monkeypatch, caplog):
-    import eida_consistency.utils.nodes as nodes
+    from eida_consistency.utils import nodes
     monkeypatch.setattr(nodes, "load_node_url", lambda n: "http://fake/")
     
     def fake_av(*args, **kwargs):
@@ -414,7 +415,7 @@ def test_check_command_consistent(monkeypatch, caplog):
     assert "PSD:" in caplog.text
 
 def test_check_command_inconsistent(monkeypatch, caplog):
-    import eida_consistency.utils.nodes as nodes
+    from eida_consistency.utils import nodes
     monkeypatch.setattr(nodes, "load_node_url", lambda n: "http://fake/")
 
     

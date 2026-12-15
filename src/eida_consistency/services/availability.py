@@ -18,27 +18,26 @@ Functions:
 """
 
 from __future__ import annotations
+
 import logging
-from datetime import datetime
-from typing import Any, Dict, List, Optional, Tuple
+from datetime import UTC, datetime
+from typing import Any
 
 import requests
 
 from eida_consistency.utils.constants import USER_AGENT
 
 
-from datetime import timezone
-
 def _parse_iso(s: str) -> datetime:
     dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     return dt
 
 
-def _parse_text_availability(text: str) -> List[Dict[str, Any]]:
+def _parse_text_availability(text: str) -> list[dict[str, Any]]:
     """Parse text format availability response into spans with schema detection."""
-    spans: List[Dict[str, Any]] = []
+    spans: list[dict[str, Any]] = []
     lines = [ln for ln in text.strip().splitlines() if ln and not ln.startswith("#")]
     if not lines:
         return spans
@@ -130,7 +129,7 @@ def check_availability_query(
     starttime: str,
     endtime: str,
     location: str = "*",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Query availability for a specific [start,end] and check coverage."""
     url = ""
     try:
@@ -147,7 +146,7 @@ def check_availability_query(
         logging.error(f"Failed to parse availability TXT ({url}): {e}")
         return {"ok": False, "matched_span": None, "spans": [], "status": 0, "url": url}
 
-    matched_span: Optional[Dict[str, Any]] = None
+    matched_span: dict[str, Any] | None = None
     ok = False
 
     try:
@@ -174,7 +173,7 @@ def get_availability_spans(
     starttime: str,
     endtime: str,
     location: str = "*",
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Fetch all spans for a channel in one request."""
     url = ""
     try:
@@ -202,7 +201,7 @@ def day_has_spans(
     start: str,
     end: str,
     location: str = "*",
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Does availability report any span in [start, end)? Probe for orphan PSD.
 
     Unlike `get_availability_spans()`, a failed request is reported as such
@@ -235,7 +234,7 @@ def check_availability(
     starttime: str,
     endtime: str,
     return_url: bool = False,
-) -> str | Tuple[str, bool] | bool:
+) -> str | tuple[str, bool] | bool:
     result = check_availability_query(
         base_url, network, station, channel, starttime, endtime, location="*"
     )

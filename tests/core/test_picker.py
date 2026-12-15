@@ -1,6 +1,5 @@
 # tests/core/test_picker.py
-import re
-import eida_consistency.core.picker as picker
+from eida_consistency.core import picker
 
 
 def test_valid_candidate_with_endtime(monkeypatch):

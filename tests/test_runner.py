@@ -1,9 +1,8 @@
 import json
-import sys
-import io
+
 import pytest
-import types
-import eida_consistency.runner as runner
+
+from eida_consistency import runner
 
 
 def make_fake_candidate():

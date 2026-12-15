@@ -1,7 +1,7 @@
 import json
 import time
 
-import eida_consistency.report.report as report
+from eida_consistency.report import report
 
 
 def make_record(
@@ -494,7 +494,6 @@ def test_psd_scores_rounds_to_two_dp():
     assert s["psd_compliance_score"] == 33.33
 
 
-from eida_consistency.report.report import create_report_object
 
 
 def _rec_score(**kw):
@@ -523,7 +522,6 @@ def test_summary_carries_psd_scores_without_touching_ad_score():
     assert summary["score"] == 100.0
 
 
-from eida_consistency.report.report import build_psd_section
 
 
 def test_psd_section_shows_scores_and_network_note():

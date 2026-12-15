@@ -3,14 +3,13 @@
 import logging
 import random
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import List, Optional
 
+from eida_consistency.core.consistency import classify_consistency
 from eida_consistency.services.availability import get_availability_spans
 from eida_consistency.services.dataselect import dataselect
 from eida_consistency.services.psd import psd_coverage
-from eida_consistency.core.consistency import classify_consistency
 from eida_consistency.utils.nodes import load_node_url
 
 _BAR_WIDTH = 20
@@ -44,13 +43,13 @@ def _parse_iso(s: str) -> datetime:
         return None
     dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _iso(dt: datetime) -> str:
     """Format datetime as UTC ISO string (second precision)."""
-    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S")
+    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def _check_window(
@@ -137,7 +136,7 @@ def _slice_consistent(
 
 def explore_boundaries(
     report_path: str | Path,
-    indices: Optional[List[int]] = None,
+    indices: list[int] | None = None,
     max_days: int = 30,
     verbose: bool = False,
 ) -> dict:
@@ -211,7 +210,7 @@ def explore_boundaries(
         logging.info(f"  Verifying current status of {slice_start} → {slice_end}...")
         current_status = _check_window(base_url, net, sta, cha, loc, slice_start, slice_end, verbose)
         if current_status is True:
-            logging.info(f"  FIXED: This window is now consistent. Skipping exploration.")
+            logging.info("  FIXED: This window is now consistent. Skipping exploration.")
             summary.append({
                 "label": label,
                 "window": f"{slice_start.date()} (Verified Fixed)",
@@ -246,8 +245,8 @@ def explore_boundaries(
         hit_limit = True
         for back_step in range(1, max_days + 1):
             prev_day = back - timedelta(days=1)
-            t0 = datetime.combine(prev_day, datetime.min.time(), tzinfo=timezone.utc)
-            t1 = datetime.combine(prev_day, datetime.max.time(), tzinfo=timezone.utc)
+            t0 = datetime.combine(prev_day, datetime.min.time(), tzinfo=UTC)
+            t1 = datetime.combine(prev_day, datetime.max.time(), tzinfo=UTC)
             _progress("back", back_step, max_days, str(prev_day))
             if _slice_consistent(base_url, net, sta, cha, loc, t0, t1, verbose):
                 hit_limit = False
@@ -261,8 +260,8 @@ def explore_boundaries(
         forward = slice_end.date()
         for fwd_step in range(1, max_days + 1):
             next_day = forward + timedelta(days=1)
-            t0 = datetime.combine(next_day, datetime.min.time(), tzinfo=timezone.utc)
-            t1 = datetime.combine(next_day, datetime.max.time(), tzinfo=timezone.utc)
+            t0 = datetime.combine(next_day, datetime.min.time(), tzinfo=UTC)
+            t1 = datetime.combine(next_day, datetime.max.time(), tzinfo=UTC)
             _progress("fwd", fwd_step, max_days, str(next_day))
             if _slice_consistent(base_url, net, sta, cha, loc, t0, t1, verbose):
                 _progress_done("fwd", fwd_step, max_days, str(next_day), False)

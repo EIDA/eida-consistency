@@ -1,9 +1,8 @@
+from datetime import datetime
+
 import pytest
-import builtins
-from datetime import datetime, timedelta
 
-import eida_consistency.core.checker as checker
-
+from eida_consistency.core import checker
 
 # -----------------
 # _parse_iso tests

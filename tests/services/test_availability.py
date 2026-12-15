@@ -1,6 +1,7 @@
-import pytest
-import requests
 from datetime import datetime
+
+import requests
+
 import eida_consistency.services.availability as avail
 
 

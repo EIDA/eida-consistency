@@ -6,7 +6,6 @@ is longer than two minutes.
 import logging
 import random
 from datetime import datetime, timedelta
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 

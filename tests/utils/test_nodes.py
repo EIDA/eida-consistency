@@ -1,6 +1,8 @@
 import json
 import logging
+
 import pytest
+
 from eida_consistency.utils import nodes
 
 

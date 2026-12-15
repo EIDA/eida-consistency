@@ -6,9 +6,9 @@ import json
 import os
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from eida_consistency import __version__
 from eida_consistency.core.coverage import parse_iso
@@ -55,7 +55,7 @@ def gap_direction_label(who: str) -> str:
     return f"{_DIRECTION_SYMBOL.get(who, '')} {_DIRECTION_LABEL.get(who, '')}".strip()
 
 
-def render_gap_table(mismatch: List[Dict[str, Any]]) -> List[str]:
+def render_gap_table(mismatch: list[dict[str, Any]]) -> list[str]:
     """Plain-text, column-aligned table of mismatch gaps (for console output).
 
     Returns ``[]`` when there are no gaps. Columns: mismatch window, duration,
@@ -87,7 +87,7 @@ def _gap_duration_seconds(start: str, end: str) -> float:
     return (e - s).total_seconds()
 
 
-def build_inconsistencies_table(inconsistent_recs: List[Dict[str, Any]]) -> List[str]:
+def build_inconsistencies_table(inconsistent_recs: list[dict[str, Any]]) -> list[str]:
     """Markdown table with one row per mismatch gap, tagged with direction.
 
     Channel and window are shown on the first gap row of each record and left
@@ -115,7 +115,7 @@ def build_inconsistencies_table(inconsistent_recs: List[Dict[str, Any]]) -> List
     return lines
 
 
-def _psd_bucket(rec: Dict[str, Any]) -> Optional[str]:
+def _psd_bucket(rec: dict[str, Any]) -> str | None:
     """Classify one record's PSD outcome, or None if PSD was not checked.
 
     Buckets: ``consistent`` (data and PSD both present), ``violation`` (data on/after
@@ -139,7 +139,7 @@ def _psd_bucket(rec: Dict[str, Any]) -> Optional[str]:
     return "violation" if rec.get("psd_required") else "pregap"
 
 
-def channel_epoch_state(record: Dict[str, Any]) -> str:
+def channel_epoch_state(record: dict[str, Any]) -> str:
     """"open" or "closed <date>", straight from the channel epoch metadata.
 
     A statement of fact, deliberately not an interpretation: whether a closed
@@ -152,7 +152,7 @@ def channel_epoch_state(record: Dict[str, Any]) -> str:
     return f"closed {str(end)[:10]}"
 
 
-def _psd_table(rows: List[Dict[str, Any]]) -> List[str]:
+def _psd_table(rows: list[dict[str, Any]]) -> list[str]:
     """Channel / window / triangle table for a list of PSD records."""
     out = [
         "| Channel | Window (UTC) | Avail / Data / PSD | Channel epoch |",
@@ -166,7 +166,7 @@ def _psd_table(rows: List[Dict[str, Any]]) -> List[str]:
     return out
 
 
-def build_psd_section(records: List[Dict[str, Any]]) -> List[str]:
+def build_psd_section(records: list[dict[str, Any]]) -> list[str]:
     """Verbose, self-explanatory PSD (Availability / Dataselect / PSD) section.
 
     Returns ``[]`` when PSD checking was disabled (no record has a ``psd_status``).
@@ -174,7 +174,7 @@ def build_psd_section(records: List[Dict[str, Any]]) -> List[str]:
     2024-01-01 obligation, a one-line summary, and separate tables for real
     violations (data ≥ 2024 without PSD) and informational pre-2024 gaps.
     """
-    buckets: Dict[str, List[Dict[str, Any]]] = {}
+    buckets: dict[str, list[dict[str, Any]]] = {}
     checked = False
     for r in records:
         b = _psd_bucket(r)
@@ -259,7 +259,7 @@ def build_psd_section(records: List[Dict[str, Any]]) -> List[str]:
     return lines
 
 
-def psd_scores(records: List[Dict[str, Any]]) -> Dict[str, Any]:
+def psd_scores(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Two PSD scores over PSD-scoreable windows (see design 2026-07-21).
 
     Scoreable = dataselect returned data AND the PSD check got a definitive
@@ -358,7 +358,7 @@ def _swap_query_time(url: str, key: str, value: str) -> str:
     return re.sub(rf"([?&]{re.escape(key)}=)[^&]*", lambda m: m.group(1) + value, url)
 
 
-def render_request_lines(r: Dict[str, Any]) -> List[str]:
+def render_request_lines(r: dict[str, Any]) -> list[str]:
     """The actual availability/dataselect requests + status codes (issue #49).
 
     Only emitted for inconsistent records, so the report shows exactly what was
@@ -374,7 +374,7 @@ def render_request_lines(r: Dict[str, Any]) -> List[str]:
     return lines
 
 
-def render_detail_gaps(r: Dict[str, Any]) -> List[str]:
+def render_detail_gaps(r: dict[str, Any]) -> list[str]:
     """Detail block for one inconsistent record: ASCII timeline + exact gap list.
 
     Returns an empty list when the record has no mismatch gaps (consistent or
@@ -415,12 +415,12 @@ def create_report_object(
     node: str,
     epochs: int,
     duration: int,
-    records: List[Dict[str, Any]],
-    candidates_requested: Optional[int] = None,
-    candidates_tested: Optional[int] = None,
-    station_queries: Optional[int] = None,
-    test_duration_sec: Optional[float] = None,
-) -> Dict[str, Any]:
+    records: list[dict[str, Any]],
+    candidates_requested: int | None = None,
+    candidates_tested: int | None = None,
+    station_queries: int | None = None,
+    test_duration_sec: float | None = None,
+) -> dict[str, Any]:
     """Build a serializable dictionary summarizing a full run."""
     total_checked = len(records)
     scoreable_records = [r for r in records if r.get("scoreable", True)]
@@ -473,7 +473,7 @@ def create_report_object(
             "psd_skipped": psd_skipped,
             "psd_required_count": psd_required_count,
             **_pscores,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         },
         "results": records,
     }
@@ -494,11 +494,11 @@ def _make_unique_filename(node: str, timestamp: str, extension: str) -> str:
     precision would otherwise differ between two ``datetime.now()`` calls.
     """
     dt = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00"))
-    stamp = dt.astimezone(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+    stamp = dt.astimezone(UTC).strftime("%Y%m%d_%H%M%S_%f")
     return f"{node.lower()}_{stamp}.{extension}"
 
 
-def save_report_json(report: Dict[str, Any], report_dir: Path = REPORT_DIR) -> Path:
+def save_report_json(report: dict[str, Any], report_dir: Path = REPORT_DIR) -> Path:
     """Save the full report as pretty-printed JSON and return the file path."""
     report_dir.mkdir(parents=True, exist_ok=True)
     filename = _make_unique_filename(report["summary"]["node"], report["summary"]["timestamp"], "json")
@@ -507,7 +507,7 @@ def save_report_json(report: Dict[str, Any], report_dir: Path = REPORT_DIR) -> P
     return filepath
 
 
-def save_report_markdown(report: Dict[str, Any], report_dir: Path = REPORT_DIR) -> Path:
+def save_report_markdown(report: dict[str, Any], report_dir: Path = REPORT_DIR) -> Path:
     """Save the report as a human-readable Markdown file."""
     report_dir.mkdir(parents=True, exist_ok=True)
     filename = _make_unique_filename(report["summary"]["node"], report["summary"]["timestamp"], "md")

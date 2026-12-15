@@ -1,6 +1,6 @@
 # src/eida_consistency/report/storage.py
-import os
 import logging
+import os
 from pathlib import Path
 
 import obstore as obs
