@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from eida_consistency import __version__
 from eida_consistency.core.coverage import parse_iso
@@ -55,7 +56,7 @@ def gap_direction_label(who: str) -> str:
     return f"{_DIRECTION_SYMBOL.get(who, '')} {_DIRECTION_LABEL.get(who, '')}".strip()
 
 
-def render_gap_table(mismatch: List[Dict[str, Any]]) -> List[str]:
+def render_gap_table(mismatch: list[dict[str, Any]]) -> list[str]:
     """Plain-text, column-aligned table of mismatch gaps (for console output).
 
     Returns ``[]`` when there are no gaps. Columns: mismatch window, duration,
@@ -87,7 +88,7 @@ def _gap_duration_seconds(start: str, end: str) -> float:
     return (e - s).total_seconds()
 
 
-def build_inconsistencies_table(inconsistent_recs: List[Dict[str, Any]]) -> List[str]:
+def build_inconsistencies_table(inconsistent_recs: list[dict[str, Any]]) -> list[str]:
     """Markdown table with one row per mismatch gap, tagged with direction.
 
     Channel and window are shown on the first gap row of each record and left
@@ -115,7 +116,7 @@ def build_inconsistencies_table(inconsistent_recs: List[Dict[str, Any]]) -> List
     return lines
 
 
-def _psd_bucket(rec: Dict[str, Any]) -> Optional[str]:
+def _psd_bucket(rec: dict[str, Any]) -> str | None:
     """Classify one record's PSD outcome, or None if PSD was not checked.
 
     Buckets: ``consistent`` (data and PSD both present), ``violation`` (data on/after
@@ -139,7 +140,7 @@ def _psd_bucket(rec: Dict[str, Any]) -> Optional[str]:
     return "violation" if rec.get("psd_required") else "pregap"
 
 
-def channel_epoch_state(record: Dict[str, Any]) -> str:
+def channel_epoch_state(record: dict[str, Any]) -> str:
     """"open" or "closed <date>", straight from the channel epoch metadata.
 
     A statement of fact, deliberately not an interpretation: whether a closed
@@ -152,7 +153,14 @@ def channel_epoch_state(record: Dict[str, Any]) -> str:
     return f"closed {str(end)[:10]}"
 
 
-def _psd_table(rows: List[Dict[str, Any]]) -> List[str]:
+def _availability_known(record: dict[str, Any]) -> bool | None:
+    """`available`, or None when the availability service did not answer."""
+    if record.get("consistency_reason") == "TransientAvailabilityFailure":
+        return None
+    return record.get("available")
+
+
+def _psd_table(rows: list[dict[str, Any]]) -> list[str]:
     """Channel / window / triangle table for a list of PSD records."""
     out = [
         "| Channel | Window (UTC) | Avail / Data / PSD | Channel epoch |",
@@ -161,12 +169,12 @@ def _psd_table(rows: List[Dict[str, Any]]) -> List[str]:
     for r in rows:
         chan = f"{r['network']}.{r['station']}.{r['location']}.{r['channel']}"
         window = f"{r['starttime']} → {r['endtime']}"
-        t = triad(r.get("available"), r.get("dataselect_success"), r.get("psd_present"))
+        t = triad(_availability_known(r), r.get("dataselect_success"), r.get("psd_present"))
         out.append(f"| `{chan}` | `{window}` | {t} | {channel_epoch_state(r)} |")
     return out
 
 
-def build_psd_section(records: List[Dict[str, Any]]) -> List[str]:
+def build_psd_section(records: list[dict[str, Any]]) -> list[str]:
     """Verbose, self-explanatory PSD (Availability / Dataselect / PSD) section.
 
     Returns ``[]`` when PSD checking was disabled (no record has a ``psd_status``).
@@ -174,7 +182,7 @@ def build_psd_section(records: List[Dict[str, Any]]) -> List[str]:
     2024-01-01 obligation, a one-line summary, and separate tables for real
     violations (data ≥ 2024 without PSD) and informational pre-2024 gaps.
     """
-    buckets: Dict[str, List[Dict[str, Any]]] = {}
+    buckets: dict[str, list[dict[str, Any]]] = {}
     checked = False
     for r in records:
         b = _psd_bucket(r)
@@ -185,12 +193,9 @@ def build_psd_section(records: List[Dict[str, Any]]) -> List[str]:
     if not checked:
         return []
 
-    consistent = buckets.get("consistent", [])
     violations = buckets.get("violation", [])
     pregaps = buckets.get("pregap", [])
     orphans = buckets.get("orphan", [])
-    nodata = buckets.get("nodata", [])
-    skipped = buckets.get("skipped", []) + buckets.get("unsupported", [])
 
     sc = psd_scores(records)
     n_skipped = len(buckets.get("skipped", []))
@@ -207,17 +212,17 @@ def build_psd_section(records: List[Dict[str, Any]]) -> List[str]:
     ]
     if n_skipped or n_unsupported:
         _score_lines.append(
-            f"- Not counted above: {n_skipped} skipped (PSD query failed), "
+            f"- Not counted above: {n_skipped} skipped (PSD query failed or data unreadable), "
             f"{n_unsupported} with no PSD service."
         )
 
     lines = [
         "## PSD",
         "",
-        "Three services per window: **▼** availability, **▲** dataselect, **▶** PSD. "
+        ("Three services per window: **▼** availability, **▲** dataselect, **▶** PSD. "
         "A filled triangle means that service has the data; a hollow one (▽ △ ▷) "
         "means it does not. Dataselect is the one to trust. PSD is made once a day, "
-        "and is only required from **2024-01-01** onwards.",
+        "and is only required from **2024-01-01** onwards."),
         "",
 
         "### Missing PSD — required (data from 2024 onwards)",
@@ -259,7 +264,7 @@ def build_psd_section(records: List[Dict[str, Any]]) -> List[str]:
     return lines
 
 
-def psd_scores(records: List[Dict[str, Any]]) -> Dict[str, Any]:
+def psd_scores(records: list[dict[str, Any]]) -> dict[str, Any]:
     """Two PSD scores over PSD-scoreable windows (see design 2026-07-21).
 
     Scoreable = dataselect returned data AND the PSD check got a definitive
@@ -337,7 +342,7 @@ def render_timeline(window_start, window_end, avail, ds, width: int = 58, gaps=N
 
     if gaps and total > 0:
         ordered = sorted(gaps, key=lambda m: m.get("start", ""))
-        for a, b in zip(ordered, ordered[1:]):
+        for a, b in itertools.pairwise(ordered):
             ae, bs = parse_iso(a.get("end")), parse_iso(b.get("start"))
             if ae is None or bs is None:
                 continue
@@ -358,7 +363,7 @@ def _swap_query_time(url: str, key: str, value: str) -> str:
     return re.sub(rf"([?&]{re.escape(key)}=)[^&]*", lambda m: m.group(1) + value, url)
 
 
-def render_request_lines(r: Dict[str, Any]) -> List[str]:
+def render_request_lines(r: dict[str, Any]) -> list[str]:
     """The actual availability/dataselect requests + status codes (issue #49).
 
     Only emitted for inconsistent records, so the report shows exactly what was
@@ -374,7 +379,7 @@ def render_request_lines(r: Dict[str, Any]) -> List[str]:
     return lines
 
 
-def render_detail_gaps(r: Dict[str, Any]) -> List[str]:
+def render_detail_gaps(r: dict[str, Any]) -> list[str]:
     """Detail block for one inconsistent record: ASCII timeline + exact gap list.
 
     Returns an empty list when the record has no mismatch gaps (consistent or
@@ -415,17 +420,18 @@ def create_report_object(
     node: str,
     epochs: int,
     duration: int,
-    records: List[Dict[str, Any]],
-    candidates_requested: Optional[int] = None,
-    candidates_tested: Optional[int] = None,
-    station_queries: Optional[int] = None,
-    test_duration_sec: Optional[float] = None,
-) -> Dict[str, Any]:
+    records: list[dict[str, Any]],
+    candidates_requested: int | None = None,
+    candidates_tested: int | None = None,
+    station_queries: int | None = None,
+    test_duration_sec: float | None = None,
+) -> dict[str, Any]:
     """Build a serializable dictionary summarizing a full run."""
     total_checked = len(records)
     scoreable_records = [r for r in records if r.get("scoreable", True)]
     total_evaluated = len(scoreable_records)
     total_skipped = total_checked - total_evaluated
+    total_corrupt = sum(1 for r in records if r.get("consistency_reason") == "CorruptData")
     total_consistent = sum(1 for r in scoreable_records if r["consistent"] is True)
     total_inconsistent = sum(1 for r in scoreable_records if r["consistent"] is False)
     score = (total_consistent / total_evaluated * 100.0) if total_evaluated > 0 else 0.0
@@ -463,7 +469,8 @@ def create_report_object(
             "total_skipped": total_skipped,
             "total_consistent": total_consistent,
             "total_inconsistent": total_inconsistent,
-            "total_transient": total_skipped,
+            "total_transient": total_skipped - total_corrupt,
+            "total_corrupt": total_corrupt,
             "score": round(score, 2),
             "availability_yes_dataselect_no": avail_yes_ds_no,
             "availability_no_dataselect_yes": avail_no_ds_yes,
@@ -473,7 +480,7 @@ def create_report_object(
             "psd_skipped": psd_skipped,
             "psd_required_count": psd_required_count,
             **_pscores,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         },
         "results": records,
     }
@@ -493,12 +500,12 @@ def _make_unique_filename(node: str, timestamp: str, extension: str) -> str:
     keeps the ``.json`` and ``.md`` of one run a matched pair, since microsecond
     precision would otherwise differ between two ``datetime.now()`` calls.
     """
-    dt = datetime.fromisoformat(str(timestamp).replace("Z", "+00:00"))
-    stamp = dt.astimezone(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+    dt = datetime.fromisoformat(str(timestamp))
+    stamp = dt.astimezone(UTC).strftime("%Y%m%d_%H%M%S_%f")
     return f"{node.lower()}_{stamp}.{extension}"
 
 
-def save_report_json(report: Dict[str, Any], report_dir: Path = REPORT_DIR) -> Path:
+def save_report_json(report: dict[str, Any], report_dir: Path = REPORT_DIR) -> Path:
     """Save the full report as pretty-printed JSON and return the file path."""
     report_dir.mkdir(parents=True, exist_ok=True)
     filename = _make_unique_filename(report["summary"]["node"], report["summary"]["timestamp"], "json")
@@ -507,7 +514,7 @@ def save_report_json(report: Dict[str, Any], report_dir: Path = REPORT_DIR) -> P
     return filepath
 
 
-def save_report_markdown(report: Dict[str, Any], report_dir: Path = REPORT_DIR) -> Path:
+def save_report_markdown(report: dict[str, Any], report_dir: Path = REPORT_DIR) -> Path:
     """Save the report as a human-readable Markdown file."""
     report_dir.mkdir(parents=True, exist_ok=True)
     filename = _make_unique_filename(report["summary"]["node"], report["summary"]["timestamp"], "md")
@@ -517,7 +524,9 @@ def save_report_markdown(report: Dict[str, Any], report_dir: Path = REPORT_DIR) 
     results = report["results"]
     type_counts = Counter(r.get("dataselect_type", "?") for r in results if r.get("dataselect_type"))
     inconsistent_recs = [r for r in results if r.get("consistent") is False]
-    skipped_recs = [r for r in results if not r.get("scoreable", True)]
+    unscored_recs = [r for r in results if not r.get("scoreable", True)]
+    corrupt_recs = [r for r in unscored_recs if r.get("consistency_reason") == "CorruptData"]
+    skipped_recs = [r for r in unscored_recs if r not in corrupt_recs]
 
     md_lines = [f"# EIDA Consistency Report: `{summary['node']}`", ""]
 
@@ -525,24 +534,44 @@ def save_report_markdown(report: Dict[str, Any], report_dir: Path = REPORT_DIR) 
         md_lines.extend(["## Problems found", ""])
         md_lines.extend(build_inconsistencies_table(inconsistent_recs))
         md_lines.append("")
-    elif skipped_recs:
+    elif unscored_recs:
         md_lines.extend(
             [
                 "## No Scored Inconsistencies",
                 "",
-                "No scored inconsistencies were detected in this run, but some transient Dataselect failures were skipped.",
+                "No scored inconsistencies were detected in this run, but some windows could not be scored (see below).",
                 "",
             ]
         )
     else:
         md_lines.extend(["## Status: All Consistent", "", "No inconsistencies were detected in this run.", ""])
 
+    if corrupt_recs:
+        md_lines.extend(
+            [
+                "## Corrupt data",
+                "",
+                "Dataselect sent a file for these windows, but it cannot be read as miniSEED.",
+                "They are left out of the score, because there is nothing to compare. The files in the archive need checking.",
+                "",
+                "| Channel | Window (UTC) | Dataselect request |",
+                "| :--- | :--- | :--- |",
+            ]
+        )
+        for r in corrupt_recs:
+            chan = f"{r['network']}.{r['station']}.{r['location']}.{r['channel']}"
+            md_lines.append(
+                f"| `{chan}` | `{r['starttime']} → {r['endtime']}` | `{r.get('dataselect_url') or '?'}` |"
+            )
+        md_lines.append("")
+
     if skipped_recs:
         md_lines.extend(
             [
                 "## Could not be checked",
                 "",
-                "Dataselect failed here for a reason that is probably temporary — a timeout, a dropped connection, or a 5xx.",
+                ("Availability or dataselect did not answer here, probably for a temporary reason — a timeout, a dropped "
+                "connection, too many requests (429), or a 5xx."),
                 "These windows are left out of the score. They are not data problems, but a lot of them may mean the service is struggling.",
                 "",
                 "| Channel | Window (UTC) | Avail | DS | Status |",
@@ -552,7 +581,7 @@ def save_report_markdown(report: Dict[str, Any], report_dir: Path = REPORT_DIR) 
         for r in skipped_recs:
             chan = f"{r['network']}.{r['station']}.{r['location']}.{r['channel']}"
             window = f"{r['starttime']} → {r['endtime']}"
-            avail = "Y" if r["available"] else "N"
+            avail = {True: "Y", False: "N", None: "?"}[_availability_known(r)]
             ds = "Y" if r["dataselect_success"] else "N"
             status = r.get("consistency_reason") or r["dataselect_status"]
             md_lines.append(f"| `{chan}` | `{window}` | {avail} | {ds} | `{status}` |")
@@ -584,6 +613,8 @@ def save_report_markdown(report: Dict[str, Any], report_dir: Path = REPORT_DIR) 
             "### Totals",
             f"- Data Inconsistencies: `{summary['total_inconsistent']}`",
             f"- Service/Network Errors: `{summary.get('total_transient', 0)}`",
+            f"- Corrupt data: `{summary.get('total_corrupt', 0)}`",
+            f"- Unexpected errors (window not checked): `{summary.get('total_errors', 0)}`",
             "",
             "### What kind of problem",
             f"- Availability says YES, Dataselect says NO: `{summary['availability_yes_dataselect_no']}`",

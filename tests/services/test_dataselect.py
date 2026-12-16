@@ -1,5 +1,5 @@
 import types
-import pytest
+
 import eida_consistency.services.dataselect as ds
 
 
@@ -115,7 +115,7 @@ def test_raw_http_parse_empty(monkeypatch):
 
 def test_raw_http_exception(monkeypatch):
     monkeypatch.setattr(ds, "Client", lambda *a, **k: (_ for _ in ()).throw(RuntimeError))
-    monkeypatch.setattr(ds.requests, "get", lambda *a, **k: (_ for _ in ()).throw(Exception("network down")))
+    monkeypatch.setattr(ds.requests, "get", lambda *a, **k: (_ for _ in ()).throw(ds.requests.ConnectionError("network down")))
     r = ds.dataselect("https://h","N","S","C","2024","2025")
     assert not r["success"] and r["type"]=="Error"
     assert "debug" in r and "Dataselect failed" in r["debug"]

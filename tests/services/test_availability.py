@@ -1,6 +1,7 @@
-import pytest
-import requests
 from datetime import datetime
+
+import requests
+
 import eida_consistency.services.availability as avail
 
 
@@ -151,7 +152,7 @@ def test_availability_falls_back_when_includerestricted_rejected(monkeypatch):
     assert result["ok"] is True
 
 def test_check_availability_query_exception(monkeypatch):
-    def bad_get(*a, **k): raise Exception("boom")
+    def bad_get(*a, **k): raise requests.ConnectionError("boom")
     monkeypatch.setattr(requests, "get", bad_get)
     result = avail.check_availability_query("http://x/", "HL", "STA", "HHZ",
                                             "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z")
@@ -177,11 +178,11 @@ def test_get_availability_spans_ok(monkeypatch):
     assert len(spans) == 1
 
 def test_get_availability_spans_exception(monkeypatch):
-    def bad_get(*a, **k): raise Exception("fail")
+    def bad_get(*a, **k): raise requests.ConnectionError("fail")
     monkeypatch.setattr(requests, "get", bad_get)
     spans = avail.get_availability_spans("http://x/", "HL", "STA", "HHZ",
                                          "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z")
-    assert spans == []
+    assert spans is None      # no answer, which is not the same as no spans
 
 
 # -----------------

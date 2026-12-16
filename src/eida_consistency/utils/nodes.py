@@ -11,6 +11,8 @@ from urllib.parse import urlparse
 
 from appdirs import user_cache_dir, user_config_dir
 
+logger = logging.getLogger(__name__)
+
 ROUTING_URL = "https://www.orfeus-eu.org/eidaws/routing/1/globalconfig?format=fdsn"
 CACHE_FILE = Path(user_cache_dir("eida_consistency")) / "nodes_cache.json"
 
@@ -49,11 +51,12 @@ def refresh_cache_from_routing() -> list[tuple[str, str, bool]]:
     try:
         response = requests.get(ROUTING_URL, timeout=30)
         response.raise_for_status()
-    except Exception as exc:
+        datacenters = response.json().get("datacenters", [])
+    except (requests.RequestException, ValueError, AttributeError) as exc:
         raise RuntimeError("Failed to fetch routing data") from exc
 
     nodes: list[tuple[str, str, bool]] = []
-    for dc in response.json().get("datacenters", []):
+    for dc in datacenters:
         name = dc.get("name")
         for repo in dc.get("repositories", []):
             for srv in repo.get("services", []):
@@ -78,15 +81,13 @@ def load_or_refresh_cache() -> list[tuple[str, str, bool]]:
             nodes = data.get("nodes", [])
             if all(isinstance(n, list) and len(n) == 3 for n in nodes):
                 return [(n[0], n[1], n[2]) for n in nodes]
-        except Exception:  # noqa: BLE001
+        except (OSError, ValueError, AttributeError, TypeError):
             CACHE_FILE.unlink()
 
     try:
         return refresh_cache_from_routing()
-    except Exception as exc:  # noqa: BLE001
-        import logging
-
-        logging.warning("Routing failed: %s", exc)
+    except (RuntimeError, OSError, KeyError, AttributeError, TypeError) as exc:
+        logger.warning("Routing failed: %s", exc)
         return DEFAULT_NODES
 
 
@@ -208,14 +209,14 @@ def load_node_url(node_name: str) -> str:
     if key in custom:
         url = custom[key]
         if key not in routing:
-            logging.info(f"Node {key}: using user-defined endpoint {url}")
+            logger.info(f"Node {key}: using user-defined endpoint {url}")
         elif routing[key] == url:
-            logging.info(
+            logger.info(
                 f"Node {key} is now in EIDA routing with the same URL; "
                 f"the user-defined entry can be removed (remove-node {key})."
             )
         else:
-            logging.warning(
+            logger.warning(
                 f"Node {key}: using user-defined endpoint {url} "
                 f"INSTEAD OF the EIDA routing endpoint {routing[key]}."
             )

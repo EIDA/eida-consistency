@@ -5,24 +5,24 @@ No obspy, no dicts, no I/O -- trivially unit-testable.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import List, Optional, Sequence, Tuple
+from collections.abc import Sequence
+from datetime import UTC, datetime
 
-Interval = Tuple[datetime, datetime]
+Interval = tuple[datetime, datetime]
 
 DEFAULT_TOLERANCE_FLOOR = 0.5  # seconds
 
 
-def parse_iso(s: Optional[str]) -> Optional[datetime]:
+def parse_iso(s: str | None) -> datetime | None:
     """Parse an ISO-8601 string to an aware UTC datetime, or None."""
     if not s or not str(s).strip():
         return None
     try:
-        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+        d = datetime.fromisoformat(str(s))
     except ValueError:
         return None
     if d.tzinfo is None:
-        d = d.replace(tzinfo=timezone.utc)
+        d = d.replace(tzinfo=UTC)
     return d
 
 
@@ -37,9 +37,9 @@ def tolerance_seconds(samplerate, floor: float = DEFAULT_TOLERANCE_FLOOR) -> flo
     return floor
 
 
-def clip_intervals(intervals: Sequence[Interval], w0: datetime, w1: datetime) -> List[Interval]:
+def clip_intervals(intervals: Sequence[Interval], w0: datetime, w1: datetime) -> list[Interval]:
     """Trim intervals to the window [w0, w1]; drop empty/None pieces."""
-    out: List[Interval] = []
+    out: list[Interval] = []
     for s, e in intervals:
         if s is None or e is None:
             continue
@@ -49,7 +49,7 @@ def clip_intervals(intervals: Sequence[Interval], w0: datetime, w1: datetime) ->
     return out
 
 
-def merge_intervals(intervals: Sequence[Interval], tol: float) -> List[Interval]:
+def merge_intervals(intervals: Sequence[Interval], tol: float) -> list[Interval]:
     """Sort and glue intervals whose gap is <= tol seconds."""
     items = sorted(
         (s, e) for s, e in intervals
@@ -57,7 +57,7 @@ def merge_intervals(intervals: Sequence[Interval], tol: float) -> List[Interval]
     )
     if not items:
         return []
-    merged: List[Interval] = [items[0]]
+    merged: list[Interval] = [items[0]]
     for s, e in items[1:]:
         ls, le = merged[-1]
         if (s - le).total_seconds() <= tol:
@@ -67,9 +67,9 @@ def merge_intervals(intervals: Sequence[Interval], tol: float) -> List[Interval]
     return merged
 
 
-def _subtract(a: Sequence[Interval], b: Sequence[Interval]) -> List[Interval]:
+def _subtract(a: Sequence[Interval], b: Sequence[Interval]) -> list[Interval]:
     """Interval difference a \\ b. Inputs assumed merged + sorted."""
-    result: List[Interval] = []
+    result: list[Interval] = []
     for s, e in a:
         cur = s
         for bs, be in b:
@@ -87,7 +87,7 @@ def _subtract(a: Sequence[Interval], b: Sequence[Interval]) -> List[Interval]:
     return result
 
 
-def mismatch_intervals(a: Sequence[Interval], b: Sequence[Interval], tol: float) -> List[Interval]:
+def mismatch_intervals(a: Sequence[Interval], b: Sequence[Interval], tol: float) -> list[Interval]:
     """Regions covered by exactly one of a/b and wider than tol seconds.
 
     Empty result => the two coverage maps agree (Consistent).
@@ -101,7 +101,7 @@ def mismatch_intervals(a: Sequence[Interval], b: Sequence[Interval], tol: float)
 
 def mismatch_intervals_directional(
     avail: Sequence[Interval], ds: Sequence[Interval], tol: float
-) -> List[Tuple[datetime, datetime, str]]:
+) -> list[tuple[datetime, datetime, str]]:
     """Like :func:`mismatch_intervals` but tags each gap with the side that has data.
 
     Returns a sorted list of ``(start, end, who)`` where ``who`` is:

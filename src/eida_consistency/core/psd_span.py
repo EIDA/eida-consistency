@@ -24,13 +24,15 @@ from __future__ import annotations
 
 import logging
 from datetime import date, timedelta
-from typing import Any, Dict, Optional, Set
+from typing import Any
 
 import requests
 
 from eida_consistency.services.availability import _availability_request
 from eida_consistency.services.psd import _endpoint_from_base, _parse_psd_csv
 from eida_consistency.utils.constants import USER_AGENT
+
+logger = logging.getLogger(__name__)
 
 #: How far either side of the finding to look first. Nearly every run closes
 #: well inside this; widening is the exception, not the rule.
@@ -68,14 +70,14 @@ def psd_days(base_url, net, sta, cha, loc, lo: date, hi: date, timeout: int = 90
         r = requests.get(url, params=params, timeout=timeout,
                          headers={"User-Agent": USER_AGENT})
     except requests.exceptions.RequestException as e:
-        logging.debug(f"[psd-span] coverage request failed: {e}")
+        logger.debug(f"[psd-span] coverage request failed: {e}")
         return UNKNOWN
     if r.status_code == 404:
         return None
     if r.status_code == 204 or not r.text.strip():
         return set()
     if r.status_code != 200:
-        logging.debug(f"[psd-span] coverage HTTP {r.status_code}")
+        logger.debug(f"[psd-span] coverage HTTP {r.status_code}")
         return UNKNOWN
     return {date.fromisoformat(s[:10]) for s, _e, _sr, valid in _parse_psd_csv(r.text) if valid}
 
@@ -91,14 +93,14 @@ def data_days(base_url, net, sta, cha, loc, lo: date, hi: date):
         resp, _url = _availability_request(
             base_url, net, sta, cha, _iso(lo), _iso(hi), loc or "*")
     except requests.exceptions.RequestException as e:
-        logging.debug(f"[psd-span] availability request failed: {e}")
+        logger.debug(f"[psd-span] availability request failed: {e}")
         return UNKNOWN
     if resp.status_code == 204:
         return set()
     if resp.status_code != 200:
-        logging.debug(f"[psd-span] availability HTTP {resp.status_code}")
+        logger.debug(f"[psd-span] availability HTTP {resp.status_code}")
         return UNKNOWN
-    out: Set[date] = set()
+    out: set[date] = set()
     for line in resp.text.splitlines():
         if not line.strip() or line.startswith("#"):
             continue
@@ -116,7 +118,7 @@ def data_days(base_url, net, sta, cha, loc, lo: date, hi: date):
     return out
 
 
-def run_around(day: date, missing: Set[date]) -> list:
+def run_around(day: date, missing: set[date]) -> list:
     """The contiguous block of missing days containing `day`."""
     if day not in missing:
         return []
@@ -134,10 +136,10 @@ def run_around(day: date, missing: Set[date]) -> list:
 
 def resolve_span(
     base_url: str,
-    record: Dict[str, Any],
+    record: dict[str, Any],
     half_window: int = DEFAULT_HALF_WINDOW_DAYS,
     max_rounds: int = MAX_WIDEN_ROUNDS,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Resolve one PSD finding to its full run.
 
     ``status`` is one of:

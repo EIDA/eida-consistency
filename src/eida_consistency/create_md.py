@@ -3,30 +3,26 @@
 import json
 import logging
 from pathlib import Path
-from typing import List, Tuple, Dict, Any
+from typing import Any
 
 from eida_consistency.report.report import REPORT_DIR
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%H:%M:%S",
-)
+logger = logging.getLogger(__name__)
 
 
-def load_reports(report_dir: Path) -> List[Tuple[Path, Dict[str, Any]]]:
+def load_reports(report_dir: Path) -> list[tuple[Path, dict[str, Any]]]:
     """Load all JSON reports under reports/nodes/*."""
-    reports: List[Tuple[Path, Dict[str, Any]]] = []
+    reports: list[tuple[Path, dict[str, Any]]] = []
     for path in sorted(report_dir.rglob("*.json")):
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
             reports.append((path, data))
-        except Exception as exc:
-            logging.error(f"Failed to load {path}: {exc}")
+        except (OSError, ValueError) as exc:
+            logger.error(f"Failed to load {path}: {exc}")
     return reports
 
 
-def build_markdown(reports: List[Tuple[Path, Dict[str, Any]]]) -> str:
+def build_markdown(reports: list[tuple[Path, dict[str, Any]]]) -> str:
     """Build Markdown summary content from loaded reports."""
     lines = ["# Global EIDA Consistency Summary", ""]
 
@@ -100,17 +96,22 @@ def create_markdown_summary(report_dir: Path = REPORT_DIR / "nodes") -> Path:
     """Generate the global Markdown summary file."""
     reports = load_reports(report_dir)
     if not reports:
-        logging.warning("No reports found.")
+        logger.warning("No reports found.")
         return Path("")
 
     md = build_markdown(reports)
     out_path = REPORT_DIR / "summary.md"
     out_path.write_text(md, encoding="utf-8")
-    logging.info(f"Markdown summary saved to {out_path}")
+    logger.info(f"Markdown summary saved to {out_path}")
     return out_path
 
 
 def main():
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
     create_markdown_summary()
 
 

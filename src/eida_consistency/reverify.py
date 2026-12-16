@@ -11,21 +11,22 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import List, Optional
 
 import requests
 
 from eida_consistency.explorer import _check_window, _parse_iso
 from eida_consistency.services.psd import psd_coverage
 
+logger = logging.getLogger(__name__)
+
 # Verdicts, keyed by (prior consistent state, current consistent state).
 # Prior is the row's ``consistent`` value in the report; current is the live
-# re-check. ``None`` current means a transient dataselect failure.
+# re-check. ``None`` current means a service did not answer or sent corrupt data.
 RESOLVED = "RESOLVED"      # was inconsistent, now consistent
 PERSISTS = "PERSISTS"      # was inconsistent, still inconsistent
 CONSISTENT = "CONSISTENT"  # was consistent, still consistent (only via --all/-i)
 REGRESSED = "REGRESSED"    # was consistent, now inconsistent (only via --all/-i)
-SKIPPED = "SKIPPED"        # dataselect failed transiently; no verdict possible
+SKIPPED = "SKIPPED"        # a service did not answer or sent corrupt data; no verdict possible
 
 
 def is_psd_finding(row: dict) -> bool:
@@ -42,7 +43,7 @@ def is_psd_finding(row: dict) -> bool:
     )
 
 
-def reverify_psd_row(base_url: str, row: dict, verbose: bool = False) -> Optional[str]:
+def reverify_psd_row(base_url: str, row: dict, verbose: bool = False) -> str | None:
     """Re-check whether the row's day has a PSD now.
 
     Returns None when the row carries no PSD information at all (a pre-PSD
@@ -56,7 +57,7 @@ def reverify_psd_row(base_url: str, row: dict, verbose: bool = False) -> Optiona
         str(row["starttime"]), str(row["endtime"]), row.get("location", ""),
     )
     if verbose:
-        logging.info(f"  PSD URL: {res.get('url')}")
+        logger.info(f"  PSD URL: {res.get('url')}")
     # A failed or unsupported check is not evidence either way.
     if not res.get("success") or res.get("status") in ("Unsupported",):
         return SKIPPED
@@ -70,10 +71,10 @@ def reverify_psd_row(base_url: str, row: dict, verbose: bool = False) -> Optiona
 def load_report(path_or_url: str) -> dict:
     """Load a report from a local path or an http(s) URL."""
     path_or_url = str(path_or_url)
-    if path_or_url.startswith("http://") or path_or_url.startswith("https://"):
+    if path_or_url.startswith(("http://", "https://")):
         from eida_consistency.utils.constants import USER_AGENT
 
-        logging.info(f"Fetching report from URL: {path_or_url}")
+        logger.info(f"Fetching report from URL: {path_or_url}")
         response = requests.get(
             path_or_url, headers={"User-Agent": USER_AGENT}, timeout=30
         )
@@ -84,9 +85,9 @@ def load_report(path_or_url: str) -> dict:
 
 def select_targets(
     report: dict,
-    indices: Optional[List[int]] = None,
+    indices: list[int] | None = None,
     include_consistent: bool = False,
-) -> List[dict]:
+) -> list[dict]:
     """Pick the result rows to re-verify.
 
     ``indices`` selects explicit rows (overrides everything else). Otherwise

@@ -3,27 +3,29 @@
 import json
 import logging
 from pathlib import Path
-from typing import Any, Dict
-
+from typing import Any
 
 import requests
 
-def _load_report(path: str | Path) -> Dict[str, Any]:
+logger = logging.getLogger(__name__)
+
+
+def _load_report(path: str | Path) -> dict[str, Any]:
     """Load a JSON report from disk or URL."""
     path_str = str(path)
-    if path_str.startswith("http://") or path_str.startswith("https://"):
+    if path_str.startswith(("http://", "https://")):
         try:
             response = requests.get(path_str, timeout=30)
             response.raise_for_status()
             return response.json()
         except Exception as e:
-            logging.error(f"Failed to fetch report from URL {path_str}: {e}")
+            logger.error(f"Failed to fetch report from URL {path_str}: {e}")
             raise
     
     try:
         return json.loads(Path(path).read_text())
     except Exception as e:
-        logging.error(f"Failed to load report {path}: {e}")
+        logger.error(f"Failed to load report {path}: {e}")
         raise
 
 
@@ -51,19 +53,19 @@ def compare_reports(report1: str | Path, report2: str | Path, report_dir: Path |
     a_sum = report_a["summary"]
     b_sum = report_b["summary"]
 
-    logging.info("Report comparison:")
-    logging.info(f"  Node: {a_sum['node']} vs {b_sum['node']}")
-    logging.info(f"  Total checks: {a_sum['total_checked']} vs {b_sum['total_checked']}")
-    logging.info(f"  Consistent: {a_sum['total_consistent']} vs {b_sum['total_consistent']}")
-    logging.info(f"  Inconsistent: {a_sum['total_inconsistent']} vs {b_sum['total_inconsistent']}")
-    logging.info(f"  Score: {a_sum['score']}% vs {b_sum['score']}%")
+    logger.info("Report comparison:")
+    logger.info(f"  Node: {a_sum['node']} vs {b_sum['node']}")
+    logger.info(f"  Total checks: {a_sum['total_checked']} vs {b_sum['total_checked']}")
+    logger.info(f"  Consistent: {a_sum['total_consistent']} vs {b_sum['total_consistent']}")
+    logger.info(f"  Inconsistent: {a_sum['total_inconsistent']} vs {b_sum['total_inconsistent']}")
+    logger.info(f"  Score: {a_sum['score']}% vs {b_sum['score']}%")
 
     # PSD triangle counters (absent in reports produced before PSD support).
     if "data_yes_psd_no" in a_sum or "data_yes_psd_no" in b_sum:
-        logging.info(
+        logger.info(
             f"  PSD data-but-no-PSD: {a_sum.get('data_yes_psd_no')} vs {b_sum.get('data_yes_psd_no')}"
         )
-        logging.info(
+        logger.info(
             f"  PSD required windows (>=2024): "
             f"{a_sum.get('psd_required_count')} vs {b_sum.get('psd_required_count')}"
         )

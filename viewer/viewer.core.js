@@ -261,7 +261,7 @@ export function psdVerdict(record) {
   if (!psdChecked(record)) return null;
   const st = record.psd_status;
   if (st === 'Unsupported') return { kind: 'unsupported', cls: 'mut', short: 'n/a', text: 'PSD n/a — this node runs no PSD service' };
-  if (st === 'Skipped') return { kind: 'skipped', cls: 'mut', short: 'skipped', text: 'PSD skipped — the check did not complete (transient)' };
+  if (st === 'Skipped') return { kind: 'skipped', cls: 'mut', short: 'skipped', text: 'PSD skipped — the PSD query failed or the data is unreadable' };
   // PSD published for a day the archive has no data for — the reverse finding.
   if (st === 'Orphan') return { kind: 'orphan', cls: 'info', short: 'PSD without data', text: 'PSD without data — a PSD exists for a day the archive holds nothing for' };
   // Missing PSD is the same fact either side of 2024-01-01; only the obligation

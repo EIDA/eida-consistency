@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+### Fixed — corrupt miniSEED read as "no data" — #71
+
+A file that arrives but cannot be decoded was treated as no data, so a window
+with corrupt data and no availability was scored **Consistent**. It now has its
+own status, `CorruptData`: left out of the score, counted in
+`summary.total_corrupt`, and listed with its URL under "Corrupt data" in the
+Markdown report. The file is no longer downloaded up to three more times, and one
+warning replaces ObsPy's per-record ones.
+
+### Fixed — a service that did not answer read as "no data" — #71
+
+When availability timed out or returned a 5xx or 429, the window was compared as
+if availability had said "no data", and scored **Inconsistent** whenever
+dataselect had data. It is now skipped (`TransientAvailabilityFailure`) and left
+out of the score, also in `check`, `rerun` and `explore`. A 429 from dataselect is
+skipped in the same way, and an empty 429 or 5xx reply is no longer taken for "no
+data". Real answers (204, 400, 403, 404) count as before.
+`availability_status` now holds the HTTP code of the failure instead of 0.
+
+### Fixed — one unexpected error lost the whole report — #71
+
+An unexpected error in one window no longer aborts the run without a report: it
+is logged, counted in `summary.total_errors`, and the rest is still reported. If
+every window fails, the error is raised.
+
+### Changed — logging and lint — #72
+
+Modules log through `logging.getLogger(__name__)` and importing the package no
+longer configures logging, so callers can set the level with
+`logging.getLogger("eida_consistency").setLevel(...)`. ruff is pinned and runs in CI.
+
 ### Added — user-defined nodes — #64
 
 A node missing from EIDA routing (e.g. AFAD, which is also unknown to ObsPy's

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-import eida_consistency.reverify as reverify
 import eida_consistency.rerun as rerun_mod
+from eida_consistency import reverify
 
 
 def make_row(index, consistent, net="XX", sta="STA", loc="", cha="BHZ"):

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict
+from typing import Any
 
 from eida_consistency.core.coverage import (
-    parse_iso, tolerance_seconds, clip_intervals, mismatch_intervals_directional,
+    clip_intervals,
+    mismatch_intervals_directional,
+    parse_iso,
+    tolerance_seconds,
 )
 from eida_consistency.utils.constants import PSD_REQUIRED_SINCE
 
@@ -24,6 +27,7 @@ def is_transient_dataselect_failure(success: bool, status: str | None) -> bool:
         "connection",
         "http 5",        # HTTP 500, 502, 503, 504
         "http error 5",
+        "http 429",      # too many requests: ask again later, not "no data"
         "proxy",
         "ssl",
         "remote end closed",
@@ -33,6 +37,24 @@ def is_transient_dataselect_failure(success: bool, status: str | None) -> bool:
         "internal server error",
     ]
     return any(kw in normalized for kw in transient_keywords)
+
+
+def is_unanswered(http_status: int | None) -> bool:
+    """Return True when a service gave no usable answer, so nothing is known.
+
+    0 stands for "no HTTP response at all" (timeout, dropped connection). Other
+    4xx codes are real answers from the node and are not included.
+    """
+    return http_status is not None and (http_status in (0, 429) or http_status >= 500)
+
+
+def is_corrupt_data(ds_result: dict[str, Any]) -> bool:
+    """Return True when Dataselect sent data that could not be decoded.
+
+    There is data, so this is not "no data"; its extent is unknown, so it cannot
+    be compared with anything either.
+    """
+    return ds_result.get("status") in ("CorruptData", "ParseError")
 
 
 def _first_samplerate(segments, spans):
@@ -48,12 +70,16 @@ def _first_samplerate(segments, spans):
     return None
 
 
-def classify_consistency(spans, ds_result: Dict[str, Any], window) -> Dict[str, Any]:
+def classify_consistency(
+    spans, ds_result: dict[str, Any], window, availability_status: int | None = None
+) -> dict[str, Any]:
     """Compare availability spans vs dataselect segments within `window`.
 
     spans:     list of availability span dicts ({"start","end","samplerate"}).
     ds_result: dict from dataselect(), incl. "success", "status", "segments".
     window:    (start_iso, end_iso) tuple of the test window.
+    availability_status: HTTP status of the availability query (0 = no response).
+               Empty `spans` from a query that failed are not "no data".
     """
     ds_success = bool(ds_result["success"])
     ds_status = ds_result.get("status")
@@ -64,6 +90,24 @@ def classify_consistency(spans, ds_result: Dict[str, Any], window) -> Dict[str, 
             "scoreable": False,
             "status": "Skipped",
             "reason": "TransientDataselectFailure",
+            "mismatch": [],
+        }
+
+    if is_corrupt_data(ds_result):
+        return {
+            "consistent": None,
+            "scoreable": False,
+            "status": "Skipped",
+            "reason": "CorruptData",
+            "mismatch": [],
+        }
+
+    if is_unanswered(availability_status):
+        return {
+            "consistent": None,
+            "scoreable": False,
+            "status": "Skipped",
+            "reason": "TransientAvailabilityFailure",
             "mismatch": [],
         }
 
@@ -94,8 +138,8 @@ def classify_consistency(spans, ds_result: Dict[str, Any], window) -> Dict[str, 
     }
 
 
-def classify_psd(ds_result: Dict[str, Any], psd_result: Dict[str, Any], window,
-                 day_check=None) -> Dict[str, Any]:
+def classify_psd(ds_result: dict[str, Any], psd_result: dict[str, Any], window,
+                 day_check=None) -> dict[str, Any]:
     """Compare dataselect (ground truth) vs PSD day-coverage for `window`.
 
     `day_check` is an optional zero-argument probe returning
@@ -119,7 +163,7 @@ def classify_psd(ds_result: Dict[str, Any], psd_result: Dict[str, Any], window,
         psd_result.get("success", False), psd_result.get("status"))
     ds_transient = is_transient_dataselect_failure(
         ds_result.get("success", False), ds_result.get("status"))
-    if psd_transient or ds_transient:
+    if psd_transient or ds_transient or is_corrupt_data(ds_result):
         return {**base, "status": "Skipped", "scoreable": False, "consistent": None}
 
     if not psd_result.get("success"):

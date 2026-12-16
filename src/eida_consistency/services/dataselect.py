@@ -7,14 +7,35 @@ Robust waveform fetch:
 
 from __future__ import annotations
 
+import logging
 import time
 import traceback
+import warnings
+from contextlib import contextmanager
 from io import BytesIO
 from urllib.parse import urlparse
-from eida_consistency.utils.constants import USER_AGENT
+
 import requests
-from obspy.clients.fdsn import Client
 from obspy import UTCDateTime, read
+from obspy.clients.fdsn import Client
+from obspy.io.mseed import InternalMSEEDWarning
+
+from eida_consistency.utils.constants import USER_AGENT
+
+logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def quiet_mseed_warnings():
+    """Silence ObsPy's per-record decoding warnings; we log one line per bad file.
+
+    Warning filters are process-wide, so enter this around a thread pool, never
+    inside its workers: they would restore each other's filters.
+    """
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", category=InternalMSEEDWarning)
+        warnings.filterwarnings("ignore", message="Inconsistent word order")
+        yield
 
 
 def _segments_from_stream(st) -> list:
@@ -29,7 +50,8 @@ def _segments_from_stream(st) -> list:
             end_iso = end.isoformat() if hasattr(end, "isoformat") else str(end)
             sr = float(getattr(stats, "sampling_rate", 0.0) or 0.0)
             segs.append((start_iso, end_iso, sr))
-        except Exception:
+        except (AttributeError, TypeError, ValueError) as e:
+            logger.debug(f"[dataselect] Skipping unreadable trace: {e}")
             continue
     return segs
 
@@ -64,6 +86,10 @@ def dataselect(
 ):
     """
     Retries dataselect query up to max_attempts on transient errors.
+
+    A file that arrives but cannot be decoded is returned at once with status
+    "CorruptData": downloading the same bytes again would not help.
+
     Returns:
         dict: {
           success, status, type, error, debug, [stream]
@@ -113,16 +139,16 @@ def dataselect(
                 res["stream"] = st
             return res
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - ObsPy raises almost anything on corrupt miniSEED
             last_error = traceback.format_exc()
             last_status = type(e).__name__
             # Fall through to raw HTTP attempt below
-            pass
+            logger.debug(f"[dataselect] ObsPy client failed ({last_status}: {e}); trying raw HTTP: {q1}")
 
         # Attempt #2 — raw HTTP GET + obspy.read
         try:
             r = requests.get(q1, timeout=timeout, headers={"User-Agent": USER_AGENT})
-            if r.status_code == 204 or not r.content:
+            if r.status_code == 204 or (r.status_code < 400 and not r.content):
                 return {
                     "success": False,
                     "status": "NoData",
@@ -137,10 +163,28 @@ def dataselect(
                 last_status = f"HTTP {r.status_code}"
                 last_error = f"Server returned error {r.status_code}:\n{r.text[:500]}"
                 raise requests.exceptions.RequestException(f"Server Error {r.status_code}")
+            if r.status_code >= 400:
+                # An error page, not a waveform: never hand it to the miniSEED reader.
+                last_status = f"HTTP {r.status_code}"
+                last_error = f"Server returned error {r.status_code}:\n{r.text[:500]}"
+                raise requests.exceptions.RequestException(f"Client Error {r.status_code}")
 
             # Try to parse MiniSEED from the raw bytes
             bio = BytesIO(r.content)
-            st = read(bio, format="MSEED")
+            try:
+                st = read(bio, format="MSEED")
+            except Exception as e:  # noqa: BLE001 - ObsPy raises almost anything on corrupt miniSEED
+                reason = (str(e).splitlines() or [""])[0]
+                logger.warning(f"Corrupt data, cannot be read as miniSEED ({type(e).__name__}: {reason}): {q1}")
+                return {
+                    "success": False,
+                    "status": "CorruptData",
+                    "type": "Corrupt",
+                    "error": traceback.format_exc(),
+                    "debug": f"❌ Data was returned but cannot be read as miniSEED.\n{q1}",
+                    "url": q1,
+                    "segments": [],
+                }
             n = len(st)
             if n == 0:
                 return {
@@ -174,11 +218,10 @@ def dataselect(
                 wait = attempt * 2  # Linear backoff: 2s, 4s
                 time.sleep(wait)
                 continue
-        except Exception as e2:
+        except Exception as e2:  # noqa: BLE001 - a bad file must not abort the run
             last_status = type(e2).__name__
+            logger.debug(f"[dataselect] Raw HTTP fallback failed ({last_status}: {e2}): {q1}")
             last_error = traceback.format_exc()
-            # If it's a parsing error or something non-network, don't retry?
-            # Actually, sometimes network glitches lead to truncated content and ParseError.
             if attempt < max_attempts:
                 time.sleep(attempt)
                 continue

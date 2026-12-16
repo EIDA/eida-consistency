@@ -4,14 +4,16 @@ from __future__ import annotations
 
 import logging
 import random
-from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List
+from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import requests
 
 from eida_consistency.core.consistency import classify_consistency
 from eida_consistency.services.dataselect import dataselect
 from eida_consistency.utils.constants import USER_AGENT
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_location(loc: str | None) -> str:
@@ -23,15 +25,15 @@ def _normalize_location(loc: str | None) -> str:
 
 def _parse_iso(s: str) -> datetime:
     """Parse ISO string into UTC-aware datetime."""
-    dt = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    dt = datetime.fromisoformat(str(s))
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
-def _parse_text_availability(text: str) -> List[Dict[str, Any]]:
+def _parse_text_availability(text: str) -> list[dict[str, Any]]:
     """Parse text format availability response into spans."""
-    spans: List[Dict[str, Any]] = []
+    spans: list[dict[str, Any]] = []
     for line in text.strip().splitlines():
         if not line or line.startswith("#"):
             continue
@@ -74,11 +76,11 @@ def check_day_availability(
     day: datetime,
     location: str | None = "*",
     verbose: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Check if availability covers a random 10-minute Dataselect window in a given day."""
     location = _normalize_location(location)
-    t0 = datetime.combine(day, datetime.min.time(), tzinfo=timezone.utc)
-    t1 = datetime.combine(day, datetime.max.time(), tzinfo=timezone.utc)
+    t0 = datetime.combine(day, datetime.min.time(), tzinfo=UTC)
+    t1 = datetime.combine(day, datetime.max.time(), tzinfo=UTC)
 
     avail_url = (
         f"{base_url}availability/1/query?"
@@ -86,14 +88,14 @@ def check_day_availability(
         f"&start={t0.isoformat()}&end={t1.isoformat()}&format=text&merge=quality,overlap"
     )
     if verbose:
-        logging.info(f"  Availability URL: {avail_url}")
+        logger.info(f"  Availability URL: {avail_url}")
 
     try:
         resp = requests.get(avail_url, timeout=20, headers={"User-Agent": USER_AGENT})
         resp.raise_for_status()
         spans = _parse_text_availability(resp.text)
-    except Exception as exc:
-        logging.error(f"[DayAvailability] Request failed: {exc}")
+    except (requests.RequestException, ValueError) as exc:
+        logger.error(f"[DayAvailability] Request failed: {exc}")
         return {"ok": False, "consistent": False, "availability_url": avail_url, "dataselect_url": None}
 
     if not spans:
@@ -110,8 +112,8 @@ def check_day_availability(
     classification = classify_consistency(covered, ds_result)
 
     if verbose and ds_url:
-        logging.info(f"  Dataselect URL:   {ds_url}")
-        logging.info(
+        logger.info(f"  Dataselect URL:   {ds_url}")
+        logger.info(
             f"  Result → availability covered={covered}, "
             f"dataselect success={ds_result['success']}, "
             f"consistent={classification['consistent']}"

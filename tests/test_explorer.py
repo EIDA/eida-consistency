@@ -1,11 +1,11 @@
-import json
-import pytest
 import logging
-from datetime import datetime, timezone, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest.mock import MagicMock, patch
-import eida_consistency.explorer as explorer
 
+import pytest
+
+from eida_consistency import explorer
 
 # -----------------
 # _parse_iso / _iso
@@ -18,7 +18,7 @@ def test_parse_iso_variants():
     assert dt1.tzinfo and dt2.tzinfo and dt3.tzinfo
 
 def test_iso_roundtrip():
-    dt = datetime(2023, 1, 1, 12, 0, tzinfo=timezone.utc)
+    dt = datetime(2023, 1, 1, 12, 0, tzinfo=UTC)
     s = explorer._iso(dt)
     assert s.startswith("2023-01-01T12:00:00")
 
@@ -28,7 +28,7 @@ def test_iso_roundtrip():
 # -----------------
 
 def test_slice_consistent_available_and_dataselect(monkeypatch, caplog):
-    t0 = datetime(2023, 1, 1, 0, 0, tzinfo=timezone.utc)
+    t0 = datetime(2023, 1, 1, 0, 0, tzinfo=UTC)
     t1 = t0 + timedelta(hours=1)
 
     monkeypatch.setattr(explorer, "get_availability_spans",
@@ -52,7 +52,7 @@ def test_slice_consistent_available_and_dataselect(monkeypatch, caplog):
     assert "PSD present=True" in caplog.text
 
 def test_slice_consistent_not_covered(monkeypatch):
-    t0 = datetime(2023, 1, 1, 0, 0, tzinfo=timezone.utc)
+    t0 = datetime(2023, 1, 1, 0, 0, tzinfo=UTC)
     t1 = t0 + timedelta(hours=1)
     monkeypatch.setattr(explorer, "get_availability_spans", lambda *a, **kw: [])
     monkeypatch.setattr(explorer, "dataselect", lambda *a, **kw: {"success": False})
@@ -236,9 +236,11 @@ def test_explore_boundaries_url_http_error():
     mock_response = MagicMock()
     mock_response.raise_for_status.side_effect = req.HTTPError("404 Not Found")
 
-    with patch("eida_consistency.reverify.requests.get", return_value=mock_response):
-        with pytest.raises(req.HTTPError):
-            explorer.explore_boundaries("https://example.com/missing.json")
+    with (
+        patch("eida_consistency.reverify.requests.get", return_value=mock_response),
+        pytest.raises(req.HTTPError),
+    ):
+        explorer.explore_boundaries("https://example.com/missing.json")
 
 
 def test_explore_boundaries_url_inconsistent(monkeypatch, caplog):

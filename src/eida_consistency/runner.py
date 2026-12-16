@@ -1,31 +1,31 @@
 """CLI entry point and orchestration for running consistency checks."""
 from __future__ import annotations
 
-import logging
 import concurrent.futures
 import json
+import logging
 import sys
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Optional
 
-from .core.coverage import parse_iso
-
-from .services.station import fetch_candidates
-from .services.dataselect import dataselect
-from .services.availability import day_has_spans
-from .services.psd import psd_coverage
 from .core.checker import check_candidate
 from .core.consistency import classify_consistency, classify_psd
-from .utils.nodes import load_node_url
+from .core.coverage import parse_iso
 from .core.formatter import format_result
 from .report.report import (
+    REPORT_DIR,
     create_report_object,
     save_report_json,
     save_report_markdown,
-    REPORT_DIR,
 )
+from .services.availability import day_has_spans
+from .services.dataselect import dataselect, quiet_mseed_warnings
+from .services.psd import psd_coverage
+from .services.station import fetch_candidates
+from .utils.nodes import load_node_url
+
+logger = logging.getLogger(__name__)
 
 
 def _utc_day_range(start: str, end: str) -> tuple[str, str]:
@@ -50,7 +50,7 @@ def run_consistency_check(
     report_dir: Path = REPORT_DIR,
     station_multiplier: int = 3,
     check_psd: bool = True,
-) -> Optional[Path]:
+) -> Path | None:
     """
     Run the availability + dataselect consistency check and write reports.
 
@@ -59,6 +59,19 @@ def run_consistency_check(
     Optional[Path]
         The path to the saved JSON report, or None if nothing was generated
         (e.g., no candidates).
+
+    Raises
+    ------
+    ValueError
+        Unknown node or invalid argument.
+    NodeUnreachableError
+        The node's station service did not answer, so nothing could be checked.
+    Exception
+        Whatever broke, when every single window failed unexpectedly.
+
+    Problems with a single window never raise: timeouts and corrupt data are
+    reported as skipped windows, and an unexpected error is logged and counted
+    in ``summary.total_errors`` while the other windows are still reported.
     """
     start_time = time.time()  # ⬅️ measure runtime start
 
@@ -91,19 +104,19 @@ def run_consistency_check(
     base_url = load_node_url(node)
 
     if percentage is not None:
-        logging.info(f" Fetching candidates (Percentage {percentage:.1%} of available stations)...")
+        logger.info(f" Fetching candidates (Percentage {percentage:.1%} of available stations)...")
         candidates = fetch_candidates(base_url, percentage=percentage)
         # If percentage logic is used, we test ONE epoch per selected candidate.
         epochs = len(candidates)
     else:
-        logging.info(f" Fetching random candidates for node: {node}...")
+        logger.info(f" Fetching random candidates for node: {node}...")
         # Always fetch station_multiplier × epochs candidates
         epochs = epochs or 10  # fallback if None
         target_candidates = epochs * station_multiplier
         candidates = fetch_candidates(base_url, max_candidates=target_candidates)
 
     if not candidates:
-        logging.warning("No candidates fetched. No report will be generated.")
+        logger.warning("No candidates fetched. No report will be generated.")
         return None
 
     # Each item: (url, available, start, end, loc_exact, matched_span)
@@ -115,7 +128,7 @@ def run_consistency_check(
         duration=duration,
     )
 
-    logging.info("Checking availability + dataselect consistency in parallel:\n")
+    logger.info("Checking availability + dataselect consistency in parallel:\n")
 
     all_logs, all_records = [], []
 
@@ -127,7 +140,7 @@ def run_consistency_check(
             match["network"], match["station"], match["channel"],
             start, end, loc_final
         )
-        classification = classify_consistency(spans, ds_result, (start, end))
+        classification = classify_consistency(spans, ds_result, (start, end), avail_status)
         psd_result = None
         psd_class = None
         if check_psd:
@@ -207,7 +220,7 @@ def run_consistency_check(
             net = next(p.split("=")[1] for p in parts if p.startswith("network="))
             sta = next(p.split("=")[1] for p in parts if p.startswith("station="))
             cha = next(p.split("=")[1] for p in parts if p.startswith("channel="))
-        except Exception:
+        except (IndexError, StopIteration):
             net, sta, cha = "?", "?", "?"
 
         match = next(
@@ -222,15 +235,30 @@ def run_consistency_check(
             args_list.append((idx, (url, available, start, end, loc_exact, matched_span, spans, avail_status, epoch_end), match))
 
     pool_size = max(1, min(max_workers, len(args_list)))
-    with concurrent.futures.ThreadPoolExecutor(max_workers=pool_size) as executor:
-        futures = [executor.submit(worker, a) for a in args_list]
+    total_errors = 0
+    with (
+        quiet_mseed_warnings(),
+        concurrent.futures.ThreadPoolExecutor(max_workers=pool_size) as executor,
+    ):
+        futures = {executor.submit(worker, a): a for a in args_list}
         for fut in concurrent.futures.as_completed(futures):
-            log, record = fut.result()
-            logging.info(log + "\n")
+            try:
+                log, record = fut.result()
+            except Exception:
+                total_errors += 1
+                _idx, (_url, _av, start, end, *_), match = futures[fut]
+                logger.exception(
+                    f"Unexpected error, window not checked: {match['network']}.{match['station']}"
+                    f".{match.get('location', '')}.{match['channel']} {start} -> {end}"
+                )
+                if total_errors == len(futures):
+                    raise  # nothing was checked: an empty report would look clean
+                continue
+            logger.info(log + "\n")
             all_logs.append(log)
             all_records.append(record)
 
-    logging.info(f"Collected {len(all_records)} results.")
+    logger.info(f"Collected {len(all_records)} results.")
 
     # --- Measure test duration ---
     end_time = time.time()
@@ -245,13 +273,14 @@ def run_consistency_check(
         records=all_records,
     )
     report["summary"].update(stats)  # merge candidate stats into summary
+    report["summary"]["total_errors"] = total_errors
     report["summary"]["test_duration_sec"] = test_duration  # ⬅️ add runtime here
 
     json_path = save_report_json(report, report_dir=report_dir)
     md_path = save_report_markdown(report, report_dir=report_dir)
-    logging.info(f"Report saved to: {json_path}")
-    logging.info(f"Markdown saved to: {md_path}")
-    logging.info(f"Test duration: {test_duration} seconds")
+    logger.info(f"Report saved to: {json_path}")
+    logger.info(f"Markdown saved to: {md_path}")
+    logger.info(f"Test duration: {test_duration} seconds")
     if print_stdout:
         sys.stdout.write(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
         sys.stdout.flush()
